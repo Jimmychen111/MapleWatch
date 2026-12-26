@@ -1,79 +1,72 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12453e">
-<meta name="description" content="枫叶集市，用 MapleSchool 自由市场 1 线的最新采集记录查单价、装备属性、库存和摊位位置。">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>枫叶集市 · MapleSchool 自由市场查价</title>
-<link rel="icon" href="leaf.png">
-<link rel="stylesheet" href="style.css">
-<script defer src="app.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a5f">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="description" content="枫叶集市提供 MapleSchool 自由市场 1 线查价、摊位位置、装备对比、掉落图鉴与库存走势。">
+  <title>MapleSchool市场查价助手 · 枫叶集市</title>
+  <link rel="icon" href="./leaf.png">
+  <link rel="stylesheet" href="./style.css?v=261226b">
+  <script defer src="./app.js?v=261226b"></script>
 </head>
 <body>
-<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<symbol id="i-market" viewBox="0 0 24 24"><path d="M4 11v10h16V11M2 8l2-5h16l2 5c0 4-5 4-5 0 0 4-5 4-5 0 0 4-5 4-5 0 0 4-5 4-5 0Z"/><path d="M9 21v-6h6v6"/></symbol>
-<symbol id="i-trend" viewBox="0 0 24 24"><path d="m2 18 7-7 4 4 8-9m-6 0h6v6"/></symbol>
-<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1Z"/></symbol>
-<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.3 5.3"/></symbol>
-<symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 10a9 9 0 0 0-16-4L3 9m0-6v6h6M3 14a9 9 0 0 0 16 4l2-3m0 6v-6h-6"/></symbol>
-<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
-<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
-<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h3m6 0h9m-18 12h9m6 0h3"/><circle cx="9" cy="6" r="3"/><circle cx="15" cy="18" r="3"/></symbol>
-<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
-<symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 5h12M3 11h8M3 17h5m10-7v11m-4-4 4 4 4-4"/></symbol>
-<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></symbol>
-<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
-<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></symbol>
-</svg>
-<header><div class="wrap topbar">
-<a href="#market" id="home" class="brand"><img src="leaf.png" alt="">枫叶集市</a>
-<nav aria-label="主导航">
-<button data-tab="market" class="active"><svg><use href="#i-market"/></svg>市场行情</button>
-<button data-tab="deals"><svg><use href="#i-trend"/></svg>捡漏异动</button>
-<button data-tab="saved"><svg><use href="#i-star"/></svg>我的收藏<span id="savedN"></span></button>
-</nav>
-<div class="fresh"><span id="updated"></span><button id="sync" title="刷新行情" aria-label="刷新行情"><svg><use href="#i-sync"/></svg><span>刷新</span></button></div>
+<header class="mast"><div class="head frame">
+  <div class="headTop">
+    <a class="identity" href="#market" id="home"><span class="leaf">🍁</span><div><h1>MapleSchool市场查价助手</h1><div id="asof">正在加载自由市场行情…</div></div></a>
+    <div class="headTools">
+      <div class="headButtons"><button id="updates">📝 更新日志</button><button id="cache">🧹 清理缓存</button></div>
+      <button id="festive" aria-label="双节快乐，点击有彩蛋"><span class="tree">🎄</span><span class="wishLabel"><b>双节快乐</b><small>点击有彩蛋哦 ✨</small></span></button>
+    </div>
+  </div>
+  <div class="bulletin"><span>💛 枫叶集市 · 1 线采集后更新，价格以游戏内为准</span><div><button id="coverage">🧭 采集范围</button><span> · </span><button id="saveFilter" aria-pressed="false">⭐ 我的收藏<span id="savedN"></span></button><span> · </span><button id="refresh">↻ 刷新行情</button><span id="loadState" role="status"></span></div></div>
 </div></header>
-<main class="wrap">
-<section class="hero" aria-label="查价">
-<div class="scene"></div>
-<div class="intro">
-<div class="hero-title"><h1>自由市场查价</h1><span class="server">MapleSchool <i></i> 1 线</span></div>
-<form id="search" role="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="搜索物品、摊主或物品编号" aria-label="搜索物品、摊主或物品编号" autocomplete="off" maxlength="96" enterkeyhint="search"><kbd>/</kbd><button type="submit">查价</button></form>
-<div id="quick" class="rail"></div>
-</div>
-</section>
-<div id="notice" role="status" hidden></div>
-<section id="numbers" aria-label="本轮概况"><div class="loading">正在读取本轮行情…</div></section>
-<section id="board" aria-label="市场行情查询结果">
-<div id="boardTop"><div id="cats" class="rail"></div><div id="modes"></div></div>
-<div id="tools">
-<div class="select"><select id="kind" aria-label="物品类型"><option value="">全部类型</option></select><svg><use href="#i-down"/></svg></div>
-<div class="select"><select id="room" aria-label="洞号"><option value="">全部洞口</option></select><svg><use href="#i-down"/></svg></div>
-<div class="select"><select id="floor" aria-label="楼层"><option value="">全部楼层</option><option value="1">1 层</option><option value="2">2 层</option><option value="3">3 层</option></select><svg><use href="#i-down"/></svg></div>
-<button id="gearBtn" aria-controls="gear" aria-expanded="false"><svg><use href="#i-filter"/></svg><span>装备筛选</span></button>
-<button id="clear" hidden>重置</button>
-<span id="count" aria-live="polite"></span>
-<div class="select sort"><svg><use href="#i-sort"/></svg><select id="sort" aria-label="排序"><option>挂单最多</option></select><svg><use href="#i-down"/></svg></div>
-</div>
-<div id="gear" hidden>
-<label>装备属性<select id="stat" aria-label="装备属性"><option value="">不限属性</option></select></label>
-<label>至少<input id="minStat" type="number" inputmode="numeric" min="0" max="999999" value="1" disabled></label>
-<label>剩余升级次数 ≥<input id="upgrades" type="number" inputmode="numeric" min="0" max="99" placeholder="不限"></label>
-<label>单价上限<input id="maxCost" type="number" min="0" inputmode="numeric" placeholder="不限"></label>
-<button id="gearOff">取消装备筛选</button>
-</div>
-<div id="hint" hidden></div>
-<div id="rows"></div><button id="more" hidden></button>
-</section>
-<footer><span>枫叶集市　·　1 线自由市场，价格单位为冒险币</span><button id="coverage"><svg><use href="#i-info"/></svg>采集范围与说明</button></footer>
+<section class="bar" aria-label="查询工具"><div class="frame">
+  <div class="findLine">
+    <form id="search" role="search"><span aria-hidden="true">🔍</span><input id="q" type="search" maxlength="100" enterkeyhint="search" autocomplete="off" aria-label="搜索物品、商人、编号或洞口" placeholder="搜物品/商人/洞口（空格分词，如：30 拳套、7洞 火腿）"><button type="button" id="clear" aria-label="清空搜索" hidden>×</button></form>
+    <nav class="tabs" aria-label="查价导航"></nav>
+  </div>
+  <div class="scroll" id="recent" hidden></div>
+  <div class="scroll" id="categories" aria-label="按分类查找"></div>
+  <div class="filters">
+    <select id="sort" aria-label="排序方式">
+      <option value="popular">排序：在售挂单最多</option><option value="low">排序：最低价从低到高</option><option value="high">排序：最低价从高到低</option>
+      <option value="stock">排序：剩余总库存最多</option><option value="fall">排序：近期跌幅最大</option>
+      <option value="atk">排序：攻击力从高到低</option><option value="matk">排序：魔法攻击力从高到低</option><option value="plus">排序：强化等级从高到低</option>
+      <option value="stat">排序：主属性(力敏智运)最高</option><option value="level">排序：装备等级从高到低</option>
+    </select>
+    <button id="toggleGear" aria-expanded="false" aria-controls="gear">⚔️ 装备属性筛选</button>
+    <select id="room" aria-label="选择洞口" hidden><option value="">全部洞口</option></select>
+    <select id="floor" aria-label="选择洞内楼层" hidden><option value="">全部洞内楼层</option><option value="1">1层（最下层）</option><option value="2">2层（中间层）</option><option value="3">3层（最上层）</option></select>
+    <button id="reset" hidden>重置筛选</button><span id="count" aria-live="polite"></span>
+  </div>
+  <section id="gear" hidden aria-label="装备属性筛选">
+    <div class="gearRow">
+      <select id="job" aria-label="适用职业"><option value="">全部职业</option><option value="战士">⚔️ 战士</option><option value="魔法师">🪄 魔法师</option><option value="弓箭手">🏹 弓箭手</option><option value="飞侠">🗡️ 飞侠</option><option value="海盗">🏴‍☠️ 海盗</option><option value="全职业">🌟 仅全职业通用</option></select>
+      <label id="exclusiveLabel" hidden><input id="exclusive" type="checkbox">仅专属</label>
+      <select id="equipType" aria-label="装备部位"><option value="">全部装备部位</option></select>
+      <select id="plus" aria-label="强化等级"><option value="">不限强化等级</option><option value="1">已强化 (≥ +1)</option><option value="3">强化 ≥ +3</option><option value="5">强化 ≥ +5</option><option value="7">强化 ≥ +7</option><option value="0">白板 (+0)</option></select>
+      <select id="slots" aria-label="剩余卷数"><option value="">不限剩余卷数</option><option value="1">还可砸卷 (≥ 1次)</option><option value="5">剩余 ≥ 5次</option><option value="7">剩余 ≥ 7次</option><option value="0">已砸满 (0次)</option></select>
+      <label class="condition level">等级 <input type="number" aria-label="最低等级" id="loLevel" min="0" max="250" placeholder="0" inputmode="numeric"> ~ <input type="number" aria-label="最高等级" id="hiLevel" min="0" max="250" placeholder="200" inputmode="numeric"></label>
+      <button id="resetGear">重置属性</button>
+    </div>
+    <div class="gearRow" id="requirements"></div>
+    <div id="gearSummary" hidden><span id="gearHint"></span><button id="compare">切到「在售明细」逐件对比 ›</button></div>
+  </section>
+</div></section>
+<main class="frame" id="main">
+  <div id="notice" role="status" hidden></div>
+  <section id="spotlight" hidden aria-label="热门查询和精选捡漏"></section>
+  <section id="metrics" hidden aria-label="查询概览"></section>
+  <div id="ranks" class="scroll" hidden></div>
+  <div id="results"><div class="empty">⏳ 正在载入行情与历史价格…</div></div>
+  <button id="more" hidden></button>
+  <noscript>请允许浏览器运行 JavaScript 查看行情。</noscript>
 </main>
-<dialog id="detail" aria-labelledby="dialogTitle"></dialog>
-<div id="toast" role="status" hidden></div>
-<noscript>请允许浏览器运行 JavaScript 查看行情。</noscript>
+<nav class="bottom" aria-label="手机查价导航"></nav>
+<button id="top" aria-label="返回顶部" hidden>↑</button>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div id="dialogHead"></div><div id="dialogBody"></div></dialog>
+<div id="message" role="status" hidden></div>
 </body></html>
