@@ -57,6 +57,41 @@
   const dialog=$('dialog');
   const getSort=()=>$('sort').value;
   const isRank=()=>Object.hasOwn(sortLabels,getSort());
+  const layoutKey='maplewatch:layout:v1';
+  const layoutNames={auto:'自动',cards:'卡片',list:'单列',portrait:'竖屏适应'};
+  const tallScreen=matchMedia('(orientation: portrait), (max-width: 767px), (max-height: 500px) and (max-width: 1099px)');
+  const narrowTools=matchMedia('(max-width: 767px), (max-height: 620px)');
+  const shortScreen=matchMedia('(max-height: 800px)');
+  let layoutChoice=read(layoutKey,'auto'),showingHighlights=false,highlightsOpen=null;
+  if(typeof layoutChoice!=='string'||!Object.hasOwn(layoutNames,layoutChoice))layoutChoice='auto';
+  function showHighlights(){
+    const fold=layoutChoice!=='cards'&&(document.documentElement.dataset.view!=='cards'||shortScreen.matches);
+    const open=!fold||highlightsOpen===true;
+    $('spotlight').hidden=!showingHighlights||!open;
+    const toggle=$('showSpotlight');
+    toggle.hidden=!showingHighlights||!fold;
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.lastElementChild.textContent=open?'收起 ︿':'展开 ﹀';
+  }
+  function adaptLayout(){
+    const mode=layoutChoice==='auto'?(tallScreen.matches?'portrait':'cards'):layoutChoice;
+    document.documentElement.dataset.view=mode;
+    document.documentElement.dataset.layoutChoice=layoutChoice;
+    for(const b of els('#layouts button'))b.setAttribute('aria-pressed',String(b.dataset.layout===layoutChoice));
+    showHighlights();
+  }
+  function chooseLayout(next){
+    if(!Object.hasOwn(layoutNames,next)||layoutChoice===next)return;
+    // Reflow the existing nodes, anchoring the first item being read below the toolbar.
+    const bar=el('.bar');
+    const boundary=()=>Math.max(0,bar.getBoundingClientRect().bottom);
+    const top=boundary();
+    const anchor=window.scrollY>0&&$('results').getBoundingClientRect().top<=top+3
+      ?els('#results article').find(node=>node.getBoundingClientRect().bottom>top+8):null;
+    layoutChoice=next;highlightsOpen=null;adaptLayout();
+    if(anchor)window.scrollBy(0,anchor.getBoundingClientRect().top-boundary()-5);
+    if(!write(layoutKey,next))note('本次使用'+layoutNames[next]+'排版，当前浏览器无法保存偏好');
+  }
   function note(s,festive=false){
     const out=$('message');out.textContent=s;out.classList.toggle('wish',festive);out.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>out.hidden=true,festive?4000:2500);
   }
@@ -338,6 +373,8 @@
   }
   function spotlight(){
     const deals=changed.bargain.slice(0,4);
+    $('dealCount').textContent='('+changed.bargain.length+')';
+    $('spotPreview').innerHTML=deals.slice(0,3).map(g=>`<span>${icon(g.best,'mini')}${esc(g.best.label)} <b>${money(g.unit)}</b></span>`).join('');
     $('spotlight').innerHTML=`<section class="box discovery">
       <div class="sectionTitle"><strong>✨ 热搜风向</strong><small title="根据本浏览器查价次数和本轮在售商人数排列">点击一键查价</small></div>
       <div class="hot">${hotRows()}</div>
@@ -406,12 +443,13 @@
   }
   function itemCard({g,lots,best,med,stock},filter){
     const ranked=isRank()&&best.kind==='equip'&&score(best)>0;
-    const sub=ranked?sortLabels[getSort()]+' · 最低 '+money(g.unit):filter.count?`匹配${lots.length}件 · 全服最低 ${money(g.unit)}`:'中位 '+money(med);
+    const lowLabel='<span class="amount">最低 '+money(g.unit)+'</span>';
+    const sub=ranked?sortLabels[getSort()]+' · '+lowLabel:filter.count?`匹配${lots.length}件 · 全服${lowLabel}`:'中位 '+money(med);
     const gear=(best.text&&(filter.count||ranked||category==='equip'||$('q').value.trim()||savedOnly));
     const brief=insight(g);
     return `<article class="box card" role="button" tabindex="0" data-open="${esc(g.name)}">
-    <div class="firstLine">${icon(best)}<div class="flexFill"><div class="name">${esc(best.label)}</div>
-      <div class="chips">${metaTags(best,ranked)}${delta(g)}${tag(`在售 ${lots.length} 条 · 剩 ${exact(stock)}`,'stock')}${g.sold.length?tag('已售空 '+g.sold.length,'gold'):''}</div>
+    <div class="firstLine">${icon(best)}<div class="flexFill"><div class="name" title="${esc(best.label)}">${esc(best.label)}</div>
+      <div class="chips"><span class="typeTags">${metaTags(best,ranked)}</span><span class="changeTag">${delta(g)}</span><span class="stockTags">${tag(`在售 ${lots.length} 条 · 剩 ${exact(stock)}`,'stock')}${g.sold.length?tag('已售空 '+g.sold.length,'gold'):''}</span></div>
       ${gear?`<div class="attrs">✨ ${esc(best.text)}${lots.length>1?' · 共'+lots.length+'件':''}</div><div class="qualities">${quality(best)}</div>`:''}
     </div><div class="cost"><b title="${exact(best.unit)} 金币">${money(best.unit)}</b><small>${sub}</small></div></div>
     <div class="middle"><span class="spot">🧭 ${where(best)}</span>${spark(g)}</div>
@@ -437,6 +475,8 @@
   function paint(append=false){
     const list=$('results');
     list.className=tab==='summary'?'cards':'lines';
+    $('listTitles').hidden=tab!=='summary'||!shown.length;
+    $('priceTitle').textContent=isRank()?sortLabels[getSort()]+'挂价':'最低单价';
     if(!shown.length){
       list.className='';
       const title=savedOnly&&!saved.size?'还没有收藏，打开物品详情可点击星标收藏':tab==='movers'?'当前筛选下暂无该类异动记录':'没有匹配的在售商品';
@@ -453,6 +493,7 @@
   }
   function render(reset=true){
     if(reset)limit=60;
+    document.documentElement.dataset.page=tab;
     setTabs();savedLabel();
     const filter=gearFilters(),query=$('q').value.trim();
     const isList=tab==='listings',isMoving=tab==='movers';
@@ -484,9 +525,11 @@
       $('count').textContent=(savedOnly?'⭐ 收藏 · ':'')+`共 ${exact(shown.length)} ${isList?'条挂单':'种物品'}`;
     }
     $('metrics').hidden=isMoving||!(scoped||isRank())||!matching.length;
+    $('viewMatches').textContent='查看结果 ('+shown.length+')';
     if(!$('metrics').hidden)metrics();
-    $('spotlight').hidden=tab!=='summary'||!!scoped||getSort()!=='popular';
-    if(!$('spotlight').hidden)spotlight();
+    showingHighlights=tab==='summary'&&!scoped&&getSort()==='popular';
+    if(showingHighlights)spotlight();
+    showHighlights();
     paint();
   }
   function clearGear(close=false){
@@ -515,7 +558,7 @@
   function find(value,seller=false){clearAll();$('q').value=value;go(seller?'listings':'summary');}
   function quick(k){
     clearAll();if(k==='down'||k==='bargain'){rank=k;go('movers');return;}
-    if(k==='scroll')category='scroll';else{category='equip';$('sort').value=k;$('gear').hidden=false;}
+    if(k==='scroll')category='scroll';else{category='equip';$('sort').value=k;$('gear').hidden=narrowTools.matches;}
     go('summary');
   }
   function setSaved(name){
@@ -549,7 +592,9 @@
       <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞</p>`).join('')}</section>`);
   }
   function changelog(){
-    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>2026 年 12 月 26 日 · 图标与捡漏榜</h3>
+    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>2026 年 12 月 26 日 · 横屏与竖屏排版</h3>
+      <p>筛选栏可切换卡片、单列和竖屏适应。自动模式根据窗口方向和宽度调整。用单列逐行比价，用竖屏查看紧凑的双列或单列。点击“热搜与精选捡漏”可展开推荐。浏览器会记住排版选择。</p>
+      <h3>图标与捡漏榜</h3>
       <p>优先加载价格与首屏图标，剩余图片在后台补齐。白底金枫叶卷轴可用“必成”或“耳环必成”搜索。白板武器支持同攻比价，精选捡漏按摊主去重并剔除极端标价。</p>
       <h3>查价与装备对比</h3>
       <p>支持按多个关键词、洞号、商人和编号查找。手机底部可直接切换汇总、明细和异动榜。点击物品打开详情，点击星标收藏，点击位置复制路线。</p>
@@ -752,7 +797,9 @@
     }
   }
   function bootstrap(){
-    const compact=matchMedia('(max-width: 480px)'),hint=$('q').placeholder;
+    adaptLayout();
+    for(const mq of [tallScreen,shortScreen])mq.addEventListener('change',adaptLayout);
+    const compact=matchMedia('(max-width: 480px), (min-width: 768px) and (max-width: 880px)'),hint=$('q').placeholder;
     const updateHint=()=>{$('q').placeholder=compact.matches?'搜物品/商人/洞口，如 7洞 火腿':hint;};
     updateHint();compact.addEventListener('change',updateHint);
     $('requirements').innerHTML=statFields.map((k,i)=>`<label class="condition">${statNames[k]} ≥ <input id="f${i}" type="number" min="0" data-stat="${k}" placeholder="0" aria-label="${k}下限" inputmode="numeric"></label>`).join('')+
@@ -763,7 +810,7 @@
   function changeCategory(next){
     category=next;
     if(!['all','equip'].includes(next)){clearGear(true);if(isRank())$('sort').value='popular';}
-    if(next==='equip'&&tab!=='movers')$('gear').hidden=false;
+    if(next==='equip'&&tab!=='movers'&&!narrowTools.matches)$('gear').hidden=false;
     render();
     const b=el('[data-cat].on');if(b){const rail=$('categories');if(b.offsetLeft<rail.scrollLeft||b.offsetLeft+b.offsetWidth>rail.scrollLeft+rail.clientWidth)rail.scrollLeft=b.offsetLeft-12;}
   }
@@ -786,12 +833,25 @@
   $('gear').oninput=handleGear;
   $('gear').onchange=e=>{if(e.target.tagName==='SELECT')handleGear(e);};
   $('toggleGear').onclick=()=>{$('gear').hidden=!$('gear').hidden;render();};
+  $('viewMatches').onclick=()=>{
+    $('gear').hidden=true;
+    $('toggleGear').setAttribute('aria-expanded','false');
+    $('toggleGear').focus({preventScroll:true});
+    const bar=el('.bar');
+    window.scrollBy(0,$('results').getBoundingClientRect().top-(getComputedStyle(bar).position==='sticky'?bar.offsetHeight:0)-6);
+  };
   $('resetGear').onclick=()=>{clearGear();render();};
   $('reset').onclick=()=>{clearAll();go(tab);};
-  $('compare').onclick=()=>go('listings');
+  $('compare').onclick=()=>{if(narrowTools.matches)$('gear').hidden=true;go('listings');};
   $('home').onclick=e=>{e.preventDefault();go('summary',true);};
   $('more').onclick=()=>{limit+=60;paint(true);};
   $('top').onclick=()=>window.scrollTo(0,0);
+  $('layouts').onclick=e=>{
+    const button=e.target.closest('[data-layout]');if(button)chooseLayout(button.dataset.layout);
+  };
+  $('showSpotlight').onclick=()=>{
+    highlightsOpen=$('spotlight').hidden;showHighlights();
+  };
   $('coverage').onclick=about;$('updates').onclick=changelog;$('cache').onclick=clearCache;
   $('refresh').onclick=()=>load(true);
   $('retryArt').onclick=()=>fillArt(true);

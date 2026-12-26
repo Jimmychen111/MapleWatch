@@ -60,7 +60,22 @@ select,#toggleGear,#resetGear,#reset{background:#fff;border:var(--border);paddin
 #sort{width:190px}#room{width:86px}#floor{width:117px}
 #toggleGear{background:#f5f3ff;border-color:#c4b5fd;font-weight:600;color:var(--purple);padding:0 10px}
 #toggleGear.on,#toggleGear[aria-expanded=true]{background:var(--purple);color:white;border-color:var(--purple)}
-#count{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
+.viewLine{display:flex;align-items:center;gap:12px;margin-left:auto;min-width:0}
+#count{font-size:12px;color:var(--muted);text-align:right;min-width:0}
+#layouts{display:inline-flex;align-items:stretch;flex:none;gap:2px;padding:2px;background:#e7edf6;border:1px solid #d9e3ef;border-radius:9px}
+#layouts button{display:flex;align-items:center;justify-content:center;gap:5px;height:24px;border-radius:6px;padding:0 9px;font-size:12px;line-height:1.2;color:#475569}
+#viewMatches{display:none;background:var(--purple);color:white;font-weight:600;border-radius:7px;padding:0 8px;height:28px}
+#layouts svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+#layouts button[aria-pressed=true]{background:var(--navy);box-shadow:0 1px 4px #0f172a26;color:white;font-weight:600}
+#layouts button[aria-pressed=false]:hover{background:#f8fafc;color:var(--navy)}
+#showSpotlight{width:100%;display:flex;justify-content:space-between;gap:12px;align-items:center;color:#134e4a;background:linear-gradient(110deg,#fffaf0,#f1fcf8 70%);border:1px solid #c9e6de;border-radius:10px;margin:0 0 10px;padding:8px 12px;font-weight:600;min-height:38px}
+#showSpotlight>span:last-child{color:var(--teal)}
+#spotPreview,#spotPreview>span{display:flex;align-items:center;gap:6px}
+#spotPreview{gap:22px;min-width:0;overflow:hidden;color:#475569;font-weight:400;flex-wrap:wrap;height:18px;justify-content:center}
+#spotPreview b{color:var(--teal)}
+#showSpotlight[aria-expanded=true] #spotPreview{visibility:hidden}
+#listTitles{display:none}
+.typeTags,.changeTag,.stockTags{display:contents}
 #reset{font-size:11px;color:#475569;height:25px}#resetGear{height:25px;font-weight:600;border-color:#cbd5e1}
 #gear{border:1px solid #ddd6fe;background:#faf8ff;padding:9px 11px;border-radius:12px;font-size:12px;color:#5b21b6}
 .gearRow{gap:6px;flex-wrap:wrap}.gearRow+.gearRow{margin-top:7px}
@@ -293,3 +308,193 @@ td strong{color:var(--teal);font-size:13px}.sellers .attrs{margin:0}
   #star:hover{color:#d97706}#festive:hover{border-color:#facc15;box-shadow:0 0 20px #fcd34d35}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Compact portrait cards keep prices and the merchant together. */
+html[data-view=portrait] .cards{grid-template-columns:minmax(0,1fr);gap:8px}
+html[data-view=portrait] .card{padding:10px 12px;gap:6px;border-radius:12px}
+html[data-view=portrait] .card .tail{display:none}
+html[data-view=portrait] .card .name{white-space:normal;overflow-wrap:anywhere;font-size:15px;line-height:1.35}
+html[data-view=portrait] .card .middle{padding-top:5px}
+html[data-view=portrait] .card .spark{height:18px;width:52px}
+html[data-view=portrait] .card .spot{white-space:normal;overflow-wrap:anywhere}
+html[data-view=portrait] .card .chips{gap:3px 4px}
+html[data-view=portrait] .card .tag{padding-inline:5px}
+html[data-view=portrait] .card .typeTags>.tag:first-child{display:none}
+html[data-view=portrait] .card .art{width:38px;height:38px}
+html[data-view=portrait] .line,html[data-view=list] .line{padding-block:8px}
+@media(min-width:768px){
+  html[data-view=portrait] .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  html[data-view=portrait] .middle{margin-top:auto}
+  html[data-view=portrait] .frame{max-width:1120px}
+  html[data-view=portrait] .card .firstLine{gap:10px}
+}
+
+/* The same article nodes reflow into aligned comparison rows. */
+html[data-view=list] .cards{grid-template-columns:minmax(0,1fr);gap:5px}
+html[data-view=list] .card{display:grid;align-items:center;border-radius:10px;gap:3px 10px;padding:8px 12px}
+html[data-view=list] .card :is(.firstLine,.middle,.chips){display:contents}
+html[data-view=list] .card .typeTags{display:flex;flex-wrap:wrap;gap:4px}
+html[data-view=list] .card .name{font-size:14px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+html[data-view=list] .card .spot{white-space:normal;overflow-wrap:anywhere}
+html[data-view=list] .card .cost{align-self:center}
+html[data-view=list] .card .cost b{font-size:17px}
+html[data-view=list] .card .art{width:36px;height:36px;border-radius:8px}
+html[data-view=list] .card .tail{display:none}
+html[data-view=list] .card .firstLine>.flexFill{display:contents}
+html[data-view=list] .card .typeTags{grid-area:types}
+html[data-view=list] .card .art{grid-area:icon}
+html[data-view=list] .card .name{grid-area:name;align-self:end;margin:0}
+html[data-view=list] .card .spot{grid-area:spot}
+html[data-view=list] .card .cost{grid-area:cost}
+html[data-view=list] .card .attrs{grid-area:stats;margin-top:2px;justify-self:start}
+html[data-view=list] .card .qualities{grid-area:quality;margin:0}
+html[data-view=list] .card .qualities:empty{display:none}
+html[data-view=list] .card .stockTags{display:flex;align-items:flex-start;flex-wrap:wrap;gap:3px;grid-area:stock}
+html[data-view=list] .card .changeTag{display:flex;justify-content:center;grid-area:change}
+html[data-view=list] .card .spark{grid-area:trend;justify-self:center;height:18px}
+@media(min-width:768px){
+  html[data-view=list] main{--cols:36px minmax(0,1.35fr) minmax(0,1fr) minmax(130px,.85fr) 78px minmax(116px,.65fr)}
+  html[data-view=list] #listTitles{display:grid;grid-template-columns:var(--cols);column-gap:10px;color:#52677f;font-size:12px;font-weight:600;padding:5px 13px 8px}
+  #listTitles>span:first-child{grid-column:1/3}
+  #listTitles>span:nth-child(4){text-align:center}
+  #listTitles>span:last-child{text-align:right}
+  html[data-view=list] .card{grid-template-columns:var(--cols);grid-template-areas:"icon name spot stock trend cost" "icon types spot stock change cost"}
+  html[data-view=list] .card:has(.attrs){grid-template-areas:"icon name spot stock trend cost" "icon types spot stock change cost" ". stats stats stats quality quality"}
+  html[data-view=list] .card .typeTags{align-self:start}
+  html[data-view=list] .card .qualities{justify-self:end}
+  html[data-view=list] .card .stockTags{flex-direction:column}
+}
+@media(max-width:900px){
+  .viewLine{gap:7px}
+  #layouts button{padding-inline:7px;gap:3px}
+  #spotPreview>span:nth-child(n+3){display:none}
+}
+@media(max-width:767px){
+  .viewLine{width:100%;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  #layouts{order:-1}
+  #count{margin-left:auto}
+  #layouts button{height:30px;padding-inline:9px}
+  #spotPreview>span:nth-child(n+2){display:none}
+  html[data-view=list] .card{grid-template-columns:34px minmax(0,1fr) minmax(74px,26%);grid-template-areas:"icon name cost" "icon stock cost" ". spot change";gap:3px 7px;padding:9px 10px}
+  html[data-view=list] .card:has(.attrs){grid-template-areas:"icon name cost" "icon stock cost" ". spot change" ". stats stats" ". quality quality"}
+  html[data-view=list] .card .art{width:34px;height:34px}
+  html[data-view=list] .card .typeTags,html[data-view=list] .card .spark{display:none}
+  html[data-view=list] .card .changeTag{justify-content:flex-end}
+  html[data-view=list] .card .cost{max-width:100%}
+  html[data-view=list] .card .cost b{font-size:16px}
+  html[data-view=list] .card .tag{font-size:10.5px;padding-inline:4px}
+  html[data-view=list] .card .stockTags>.gold{display:none}
+  html[data-view=list] .card .spot{font-size:11.5px}
+}
+@media(max-width:580px){
+  #spotPreview{display:none}
+  #layouts button{padding-inline:7px}
+  #layouts svg{width:13px;height:13px}
+  .filters{gap:6px}
+  html:is([data-view=portrait],[data-view=list]) .head{padding:10px 12px}
+  html:is([data-view=portrait],[data-view=list]) .headTop{gap:7px}
+  html:is([data-view=portrait],[data-view=list]) .headTools{flex-wrap:nowrap;gap:5px}
+  html:is([data-view=portrait],[data-view=list]) #festive{width:auto;padding:2px 8px;height:27px;border-radius:15px;gap:4px}
+  html:is([data-view=portrait],[data-view=list]) .tree{font-size:15px}
+  html:is([data-view=portrait],[data-view=list]) .wishLabel small{display:none}
+  html:is([data-view=portrait],[data-view=list]) .headButtons button{padding:3px 7px}
+  html:is([data-view=portrait],[data-view=list]) .bulletin{margin-top:7px;padding:4px 8px}
+  html:is([data-view=portrait],[data-view=list]) .bar{padding-top:5px}
+  html:is([data-view=portrait],[data-view=list]) main{padding-top:7px}
+  html:is([data-view=portrait],[data-view=list]) #metrics{gap:5px}
+  html:is([data-view=portrait],[data-view=list]) .metric{padding:6px 8px;gap:0}
+  html:is([data-view=portrait],[data-view=list]) .metric:not(.where)>small:last-child{display:none}
+  html:is([data-view=portrait],[data-view=list]) .where{display:flex;flex-flow:row wrap;align-items:center;gap:4px 8px}
+}
+@media(max-width:374px){
+  #layouts svg{display:none}
+  #layouts button{padding-inline:6px;font-size:11.5px}
+  #count{font-size:11px}
+  html:is([data-view=portrait],[data-view=list]) .headButtons button{font-size:11px;padding:3px 5px}
+  html[data-view=portrait] .card{padding-inline:9px}
+  html[data-view=portrait] .card .firstLine{gap:6px}
+  html[data-view=portrait] .card .name{font-size:14px}
+  html[data-view=portrait] .card .tag{padding-inline:4px}
+}
+@media(max-width:767px),(max-height:620px){
+  #viewMatches{display:flex;justify-content:center;align-items:center;margin:6px 0 0 auto}
+  .bar:has(#gear:not([hidden])){position:relative}
+}
+@media(max-width:580px){
+  html[data-page=summary] .filters:has(#reset:not([hidden])) #sort{width:min(40%,155px)}
+  html[data-page=summary] .filters:has(#reset:not([hidden])) #toggleGear{padding-inline:6px}
+  html[data-page=summary] .filters:has(#reset:not([hidden])) #reset{padding-inline:4px}
+  .gearRow:has(#job)>select,.gearRow:has(#job)>.level{width:100%;min-width:0}
+  .gearRow:has(#job) #exclusiveLabel{grid-column:1/-1}
+  #resetGear{height:28px}
+  #viewMatches{grid-column:1/-1;margin:0;height:32px}
+  #gear .gearRow:first-child{display:contents}
+  #gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  #gear #requirements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-column:1/-1;margin:0}
+  #gear .condition{min-width:0;justify-content:space-between}
+  #gear .condition input{flex:1;min-width:0;width:36px}
+  #gear .budget{grid-column:2/-1}
+  #gearSummary{grid-column:1/-1;margin:0}
+  html[data-view=portrait] .card:has(.attrs) .firstLine{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+  html[data-view=portrait] .card:has(.attrs) .flexFill{display:contents}
+  html[data-view=portrait] .card:has(.attrs) .art{grid-column:1;grid-row:1/3}
+  html[data-view=portrait] .card:has(.attrs) .cost{grid-column:3;grid-row:1/3;max-width:94px}
+  html[data-view=portrait] .card:has(.attrs) .name{grid-column:2;grid-row:1;margin:0}
+  html[data-view=portrait] .card:has(.attrs) .chips{grid-column:2;grid-row:2}
+  html[data-view=portrait] .card:has(.attrs) .attrs{grid-column:1/-1;justify-self:start;margin-top:2px}
+  html[data-view=portrait] .card:has(.attrs) .qualities{grid-column:1/-1;margin-top:0}
+  html[data-view=portrait] .card .qualities:empty{display:none}
+  .card .cost small{word-break:keep-all}
+  .card .cost .amount{white-space:nowrap}
+}
+@media(max-width:355px){
+  html[data-view=portrait] .card .stockTags>.gold{display:none}
+  html[data-view=portrait] .card .chips{gap:3px}
+  html[data-page=summary] .filters:has(#reset:not([hidden])) #sort{width:36%}
+  #gear #requirements{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1099px) and (max-height:500px){
+  .mast{padding:5px 12px 0}.head{padding:6px 10px}
+  .headTop{gap:4px;flex-wrap:nowrap}
+  .headTools{width:auto;flex:none}
+  .headButtons button{font-size:11px;padding:2px 6px}
+  .bulletin{display:flex;gap:4px;margin-top:4px;padding:2px 7px;justify-content:space-between}
+  .bulletin>span{display:none}
+  .bar{padding:5px 12px 6px}
+  .bar .findLine #q{height:34px}
+  .bar #clear{top:4px}
+  .tabs button{height:28px}
+  .scroll{padding-top:4px}
+  .filters{margin-top:3px}
+  main{padding-top:6px}
+  #showSpotlight{min-height:30px;padding:5px 10px;margin-bottom:5px}
+}
+@media(max-width:767px) and (max-height:500px){
+  html:is([data-view=portrait],[data-view=list]) .head{padding:6px 9px}
+  .headTop{flex-wrap:wrap}
+  #festive .wishLabel{display:none}
+  #festive{width:auto;height:25px;padding:2px 5px}
+  .headTools{flex-wrap:nowrap;gap:4px}
+  .bar .filters .viewLine{width:auto;margin-left:auto}
+  #count{font-size:11px}
+  #layouts button{padding-inline:5px;height:26px}
+  .bottom{height:calc(38px + env(safe-area-inset-bottom))}
+  .bottom button{display:flex;align-items:center;justify-content:center;gap:5px}
+}
+/* Detailed and movement views keep their original wide rows on auto landscape. */
+html[data-layout-choice=cards] .line,html[data-view=portrait] .line{align-items:flex-start}
+html[data-layout-choice=cards] .line .spot,html[data-view=portrait] .line .spot{white-space:normal;overflow-wrap:anywhere}
+html[data-layout-choice=cards] .line .rowTitle b,html[data-view=portrait] .line .rowTitle b{flex-basis:100%;font-size:14px}
+html[data-layout-choice=cards] .line .cost,html[data-view=portrait] .line .cost{align-self:flex-start;max-width:32%;overflow-wrap:anywhere}
+html[data-page=movers] #count{text-wrap:balance}
+@media(min-width:768px){
+  html[data-layout-choice=cards] .lines,html[data-view=portrait] .lines{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  html[data-layout-choice=cards] .line .flexFill>small,html[data-view=portrait] .line .flexFill>small{overflow-wrap:anywhere}
+  html[data-view=list] .line .spot{white-space:normal;overflow-wrap:anywhere}
+}
+@media(min-width:1100px){
+  html[data-layout-choice=cards] .lines{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+}
+@media(max-width:767px){
+  html[data-view=portrait] .line .rowTitle b{flex-basis:auto}
+}
