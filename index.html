@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#1e3a5f">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <meta name="description" content="枫叶集市提供 MapleSchool 自由市场 1 线查价、摊位位置、装备对比、掉落图鉴与库存走势。">
+  <meta name="description" content="枫叶集市提供 MapleSchool 自由市场 1 线查价、摊位位置、装备对比、掉落图鉴、制作配方与库存走势。">
   <title>MapleSchool市场查价助手 · 枫叶集市</title>
   <link rel="icon" href="./leaf.png">
-  <link rel="stylesheet" href="./style.css?v=261226e">
-  <script defer src="./app.js?v=261226e"></script>
+  <link rel="stylesheet" href="./style.css?v=261227craft1">
+  <script defer src="./app.js?v=261227craft1"></script>
 </head>
 <body>
 <header class="mast"><div class="head frame">
@@ -25,8 +25,23 @@
 </div></header>
 <section class="bar" aria-label="查询工具"><div class="frame">
   <div class="findLine">
-    <form id="search" role="search"><span aria-hidden="true">🔍</span><input id="q" type="search" maxlength="100" enterkeyhint="search" autocomplete="off" aria-label="搜索物品、商人、编号或洞口" placeholder="搜物品/商人/洞口（空格分词，如：30 拳套、7洞 火腿）"><button type="button" id="clear" aria-label="清空搜索" hidden>×</button></form>
+    <form id="search" role="search"><span aria-hidden="true">🔍</span><input id="q" type="search" maxlength="100" enterkeyhint="search" autocomplete="off" aria-label="搜索物品、怪物、出没地、商人、编号或洞口" placeholder="搜物品、怪物、地图、摊主或洞口"><button type="button" id="clear" aria-label="清空搜索" hidden>×</button></form>
+    <form id="recipeFind" role="search" aria-label="制作配方" hidden>
+      <span aria-hidden="true">🔍</span><input id="recipeQ" type="search" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="搜成品、材料、NPC 或编号" aria-label="搜索配方成品、材料、NPC 或编号">
+      <button type="button" id="recipeClear" aria-label="清空配方搜索" hidden>×</button>
+    </form>
+    <button id="itemGuide" data-guide aria-haspopup="dialog" title="冒险助手道具资料与用途">道具</button>
+    <button id="boxes" data-box-query="" aria-haspopup="dialog" title="快乐百宝箱奖池与行情"><span>🎁 </span>百宝箱</button>
     <nav class="tabs" aria-label="查价导航"></nav>
+  </div>
+  <div id="recipeTools" hidden>
+    <div class="scroll" id="recipeCategories" aria-label="配方分类" role="group"></div>
+    <div class="recipeFilters">
+      <select id="recipeScope" aria-label="搜索范围"><option value="any">全部范围</option><option value="product">只搜成品</option><option value="ingredient">只搜材料</option></select>
+      <select id="recipeMethod" aria-label="制作方式"><option value="">全部方式</option><option value="forge">锻造合成</option><option value="npc">NPC 制作</option><option value="random">随机产出</option></select>
+      <button id="recipeReset" hidden>重置筛选</button>
+      <span id="recipeCount" role="status"></span>
+    </div>
   </div>
   <div class="scroll" id="recent" hidden></div>
   <div class="scroll" id="categories" aria-label="按分类查找"></div>
@@ -69,8 +84,14 @@
 <main class="frame" id="main">
   <div id="notice" role="status" hidden></div>
   <div id="artWarning" role="status" hidden>部分图标暂时无法显示，价格和属性仍可查询。<button id="retryArt">重新加载图标</button></div>
+  <section id="recipePage" aria-label="制作配方" hidden>
+    <div id="recipeIntro"><h2>制作配方</h2><span id="recipeCaption">正在读取制作资料…</span></div>
+    <div id="recipeRows"></div>
+    <button id="recipeMore" hidden>加载更多配方</button>
+  </section>
   <button id="showSpotlight" aria-controls="spotlight" aria-expanded="false" hidden><span>🔥 热搜与精选捡漏 <b id="dealCount"></b></span><span id="spotPreview" aria-hidden="true"></span><span>展开 <span aria-hidden="true">⌄</span></span></button>
   <section id="spotlight" hidden aria-label="热门查询和精选捡漏"></section>
+  <section id="marketLinks" class="usageLinks" hidden></section>
   <section id="metrics" hidden aria-label="查询概览"></section>
   <div id="ranks" class="scroll" hidden></div>
   <div id="listTitles" aria-hidden="true" hidden><span>物品 / 属性</span><span>洞口与摊主</span><span>挂单与库存</span><span>近期走势</span><span id="priceTitle">最低单价</span></div>

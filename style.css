@@ -584,3 +584,289 @@ html[data-page=movers] #count{text-wrap:balance}
   #records>summary span{display:none}
   .timeTools select{flex-basis:98px}
 }
+
+/* Recipe browser and the compact panel in market details. */
+#itemGuide,.empty [data-recipes]{flex:none;color:#85440c;background:#fff7e6;border:1px solid #edc78c;border-radius:11px;font-size:14px;font-weight:700;height:42px;padding:0 14px}
+#itemGuide:hover,.craftRelated button:hover,.craftLink:hover{background:#ffedd5}
+#craftView,#craftDetail,#itemCraft{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#craftSearch{display:flex;gap:8px}
+#craftSearch>*{height:40px;border:1px solid #bdcce0;border-radius:9px;background:white;padding:0 10px;font-size:14px}
+#craftQ{flex:1}
+#craftType{max-width:42%}
+#craftCount,.craftReq,.craftTop>span{font-size:12px;color:#52637b}
+#craftResults{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#craftResults button{display:grid;gap:5px;align-content:start;padding:11px 13px;border:var(--border);border-radius:10px;text-align:left;white-space:normal;line-height:1.55;color:#475569}
+#craftResults button:hover,#craftMore:hover{border-color:#8baacd;background:#f5f9ff}
+#craftResults strong{font-size:14px;color:var(--navy)}
+#craftResults small{display:inline-block;margin-left:4px}
+#craftMore{border:var(--border);border-radius:10px;min-height:40px}
+.craftTop,.craftTotal>div,.craftRelated,.craftChance{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.craftTop,.craftTotal>div{justify-content:space-between}
+.craftTop h2{font-size:18px;margin:0;overflow-wrap:anywhere}
+.craftPanel,.craftRelated{border:1px solid #ebd7b8;border-radius:13px;padding:12px;background:#fffbf4;font-size:13px}
+.craftPanel h3,.craftRow button b,.craftRelated>b{color:#844510}
+.craftReq{margin:4px 0 10px}
+.craftRow{display:flex;gap:7px;align-items:center;padding:7px 0;border-top:1px solid #f1e4ce}
+.craftRow>button:first-child{flex:1;display:flex;align-items:center;gap:9px;text-align:left;font-size:13px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.craftRow>button:first-child:hover strong{text-decoration:underline}
+.craftRow .art{background:white;border-color:#eee2ce}
+.craftRow>div{text-align:right;color:var(--navy)}
+.craftRow>div button{display:block;color:#1d4ed8;margin-left:auto;min-height:24px}
+.craftRow em,.craftTotal em{color:#9a3412;font-size:12px;font-style:normal}
+.craftLink,.craftRelated button{justify-self:start;min-height:32px;padding:5px 9px;border-radius:8px;color:#80400f;background:#fff;border:1px solid #ebd7b8;white-space:normal}
+.craftTotal{padding:10px 12px;background:white;border:1px solid #efe0c6;border-radius:9px}
+.craftTotal small{margin-top:4px}
+.craftTotal b{font-size:16px;color:var(--teal)}
+.craftChance{background:#f4edff;color:#6032a0;font-size:12px;padding:9px 12px;border-radius:8px;margin:8px 0}
+.craftChance strong{width:100%}
+@media(max-width:680px){
+  #craftResults{grid-template-columns:1fr}
+  #itemGuide{font-size:13px;padding:0 10px}
+  #craftSearch>*{padding-inline:6px;font-size:13px}
+  .craftPanel,.craftRelated{padding:10px}
+  .craftRow .art{width:32px;height:32px}
+  .craftRow .art img{max-width:28px;max-height:28px}
+  .craftRow>button:first-child{gap:6px}
+  .craftRow>.craftLink{max-width:46px;padding:4px}
+}
+@media(max-height:500px) and (max-width:1099px){#itemGuide{height:34px}}
+
+.usageLinks{padding:12px;border-radius:12px;background:#fffaf1;border:1px solid #eed9b7;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:7px}
+.usageLinks h3{grid-column:1/-1;color:#884404}
+#marketLinks{margin:10px 0}
+.usageName,.usageBtn,#craftResults .usageBtn,.usageRow{display:flex;align-items:center;gap:10px}
+.usageBtn,#craftResults .usageBtn,.usageRow{font-size:13px;text-align:left;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+.usageBtn,#craftResults .usageBtn{padding:9px 12px;background:white;border:1px solid #edd9b9;border-radius:10px;color:var(--navy)}
+.usageBtn span,.usageRow span:first-of-type+span{flex:1;min-width:0}
+.usageBtn>b,.usageRow>b{flex:none;color:var(--accent);font-size:12px}
+.usagePanel p{margin:7px 0 12px;color:#653e21;line-height:1.65}
+.usageRow{width:100%;padding:10px 0;border-top:1px solid #efdfc4}
+.usageRow span:nth-last-child(2){text-align:right;color:var(--teal)}
+.usageRow:hover,.usageBtn:hover,#craftResults .usageBtn:hover{background:#ffefd4}
+#craftResults .usageBtn small{display:block;margin:0}
+@media(max-width:450px){
+  .usageRow,.usageBtn{gap:6px;font-size:12px}
+  .usageRow .art{width:30px;height:32px}
+  .usageRow small{font-size:10px}
+  .usageRow span:nth-last-child(2){max-width:88px}
+}
+
+.wxSource,.wxScope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.wxSource{border-radius:9px;background:#e8f6f2;padding:8px 12px;font-size:13px;color:#106052}
+.wxSource small{color:#36685f}
+.wxScope button{padding:7px 10px;background:#eff8f5;border:1px solid #bcdcd4;color:#106052;font-weight:bold;border-radius:8px}
+.wxScope button[aria-pressed=true]{background:#0f766e;color:white}
+.wxInfo,.wxDrops{font-size:13px;line-height:1.7;color:#334155;overflow-wrap:anywhere}
+.wxDrops summary,.wxPlan summary{color:#1e5887;cursor:pointer;font-weight:bold}
+.wxDrops>section{margin-top:8px}
+.wxPlan .craftReq{line-height:1.7}
+.wxPlan .craftTop>span{color:#92400e;font-weight:bold}
+.wxRow>.wxPlain{flex:1;text-align:left}
+.wxRow>div button{min-height:28px}
+.usageBtn span:nth-child(2){flex:1;min-width:0}
+.usageBtn b{font-size:12px}
+#marketLinks .usageBtn{min-width:0}
+@media(max-width:370px){.wxRow .art{display:none}.usageBtn{padding:8px}.usageBtn b{font-size:11px}}
+
+/* 快乐百宝箱 */
+#boxes{flex:none;color:#106052;background:#edf9f6;border:1px solid #abd7ce;border-radius:11px;font-size:14px;font-weight:700;height:42px;padding:0 12px}
+#boxView,#boxRows,.boxTools{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.boxTools{grid-template-columns:minmax(0,1fr) minmax(0,38%)}
+.boxTools>*{min-width:0;height:40px;border:1px solid #bdcce0;border-radius:9px;background:white;color:var(--navy);padding:0 9px;font-size:14px}
+#boxRows{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+#boxCount{font-size:14px;font-weight:700;color:var(--navy)}
+#boxView small,.boxHint small{display:block;font-size:12px;line-height:1.6;color:#586b80}
+.boxRow,.boxHint,#boxMore{display:flex;align-items:center;gap:10px;border:var(--border);border-radius:10px;padding:10px 12px;white-space:normal;text-align:left;color:var(--navy);line-height:1.6;font-size:14px;overflow-wrap:anywhere}
+.boxRow b{display:block;font-size:12px;color:#0f766e;margin-top:4px}
+.boxRow:hover,#boxMore:hover,.boxHint:hover,#boxes:hover{background:#e6f6f1;border-color:#90cfc0}
+#boxMore{justify-content:center}
+#marketLinks .boxHint{grid-column:1/-1;background:#f1fbf8;border-color:#b3dbce;color:#106052}
+@media(max-width:600px){
+  #boxes,#itemGuide{padding:0 8px;font-size:13px}
+  #boxes span{display:none}
+  .findLine{gap:5px}
+  .boxTools>*{padding:0 4px;font-size:12px}
+  .boxTools{grid-template-columns:minmax(0,1fr) minmax(0,44%)}
+}
+@media(max-height:500px) and (max-width:1099px){#boxes{height:34px}}
+
+#categories #scrollGuide{background:#f0f8ff;color:#15518a;border-color:#aac5e1;font-weight:700}
+#scrollView,#scrollRows{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#scrollView small,.rollInfo{color:#52637b;line-height:1.65}
+#scrollCount{font-weight:700;color:var(--navy);font-size:14px}
+.rollCard,.scrollSource{border:1px solid #c9dced;border-radius:12px;background:#f6faff;padding:12px;overflow-wrap:anywhere}
+.rollCard .scrollSource{background:none;border:0;padding:0;margin-bottom:8px}
+.scrollSource{display:grid;gap:5px;font-size:13px;line-height:1.7;color:#344e69}
+.scrollSource strong{color:var(--navy);font-size:15px}
+.scrollSource summary{color:#426184;cursor:pointer}
+.scrollSource b{color:#0a7067;margin-right:6px}
+#scrollMore{padding:10px;border:var(--border);border-radius:10px;color:var(--navy)}
+#marketLinks .scrollHint{background:#f4f9ff;border-color:#b9d3ee;color:#15518a}
+
+/* 冒险助手怪物图鉴 */
+#categories #monsterGuide,#marketLinks .mobHint{
+  color:#5b4095;background:#f6f2ff;border-color:#cbbbe9;font-weight:700
+}
+#marketLinks .mobHint small{font-weight:400}
+#monsterView,#mobList,#mobDetail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#monsterView h3{font-size:15px;color:var(--navy);margin:0}
+#monsterView small{font-weight:400;color:#53657d;line-height:1.5;font-size:12px}
+.mobTools,.mobFilters,.mobNav,.mobStats,.mobRow,.mobLootRow,.mobLootRow>button:first-child{
+  display:flex;align-items:center;gap:10px;min-width:0
+}
+.mobFilters,.mobNav{justify-content:space-between;flex-wrap:wrap}
+.mobTools>*,.mobFilters select,.mobFilters button,.mobDropFilters button,#mobMore{
+  border:1px solid #cbd5e1;border-radius:9px;font-size:14px;padding:0 10px;height:38px;
+  background:white;color:var(--navy);min-width:0
+}
+.mobTools input{flex:1;min-width:0;height:42px;font-size:16px}
+.mobTools select{height:42px}
+.mobFilters select,.mobFilters button,.mobDropFilters button{font-size:13px;height:34px}
+#mobResults{margin-right:auto;color:var(--navy);font-weight:600}
+#mobRows,#mobLoot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mobRow,.mobLootRow{
+  border:var(--border);border-radius:12px;padding:12px;text-align:left;line-height:1.55;overflow-wrap:anywhere;
+  background:white;color:var(--navy);font-size:14px
+}
+.mobRow:hover,#mobMore:hover,.mobLink:hover,.mobAreas button:hover,.mobLootRow:hover{background:#f5f3ff;border-color:#c9b9ee}
+.mobRow strong,.mobRow small,.mobStats small,.mobLootRow small,.mobLevel b{display:block}
+.mobRow .art,.mobStats .art,.mobBlank{flex:none;width:44px;height:49px;border-radius:9px;background:#f3f5fa}
+.mobRow .art img,.mobStats .art img{max-width:38px;max-height:44px;object-fit:contain}
+.mobBlank{display:grid;place-items:center;color:#8762c6}
+.mobLevel{text-align:right;margin-left:auto;flex:none;align-self:flex-start;color:#516681;font-weight:600;font-size:12px}
+.mobLevel b{color:#9a4b17;margin-top:3px}
+.mobLink,.mobAreas button,.mobNone button{
+  font-size:13px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;
+  color:#58448e;background:#f6f4fe;border:1px solid #dfd9f5;border-radius:8px;padding:5px 8px
+}
+.mobStats{background:#f8f7fe;border-radius:12px;border:1px solid #e4def6;padding:14px;color:#493880}
+.mobStats>div{flex:1;font-size:17px;overflow-wrap:anywhere}
+.mobStats>span:not(.art,.mobBlank){font-size:12px;color:#53657d;min-width:14%;text-align:center}
+.mobStats span strong{display:block;color:var(--navy);font-size:15px;overflow-wrap:anywhere}
+.mobAreas,.mobOrigins>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mobAreas button{background:#f2f7fc;border-color:#d7e3f1;color:#264e79}
+.mobOrigins{color:var(--navy);font-size:14px;line-height:1.6;margin:8px 0 14px}
+.mobExtra{border:var(--border);border-radius:10px;padding:10px 12px;color:#53657d;line-height:1.75;font-size:13px;overflow-wrap:anywhere}
+.mobExtra summary{color:var(--navy);font-weight:600}
+.mobExtra p,.mobCard{margin-top:6px}
+.mobDropFilters{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.mobDropFilters button{padding:0 3px}
+#monsterView button[aria-pressed=true]{background:#5c479c;color:white;border-color:#5c479c}
+.mobLootRow{align-items:stretch;padding:0 9px;gap:6px}
+.mobLootRow>button:first-child{flex:1;text-align:left;padding:9px 0;font-size:14px;line-height:1.55}
+.mobLootRow .mobLink{flex:none;align-self:center;font-size:12px;padding:5px 6px}
+#monsterView .mobQuote{color:var(--teal);font-weight:600}
+.mobNone{grid-column:1/-1;text-align:center;padding:24px 5px;color:#526885}
+.scrollSource .mobLink{background:none;padding:0 2px;border:none;text-decoration:underline;text-decoration-color:#c2b2e5;text-underline-offset:3px}
+@media(max-width:660px){
+  #mobRows,#mobLoot{grid-template-columns:minmax(0,1fr)}
+  .mobStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .mobStats .art,.mobStats .mobBlank{justify-self:center}
+  .mobStats>div{grid-column:2/-1}
+  .mobFilters{gap:6px}
+  .mobTools select,.mobFilters select,.mobFilters button{padding:0 5px;font-size:12px}
+  .mobDropFilters{gap:4px}
+  .mobDropFilters button{font-size:12px}
+  #mobResults{font-size:13px}
+}
+#monsterView h3 small{display:inline-block;vertical-align:middle;margin-left:4px;padding:0 7px;border-radius:12px;background:#eff3fa}
+#monsterView .mobRow .art.small,#monsterView .mobStats .art.small{width:44px;height:49px}
+.mobOrigins>div{max-height:182px;overflow:auto}
+.mobStats .mobMetric{padding:0 3px}
+.mobLootRow>button:first-child span,.mobRow>span{min-width:0;overflow-wrap:anywhere}
+.mobCard{word-break:break-word}
+#mobList .mobRow:focus-visible,#monsterView button:focus-visible{outline:2px solid #5c479c;outline-offset:1px}
+
+.mobWays{display:grid;align-content:center;gap:5px;flex:none}
+.mobWays .mobLink{min-height:30px}
+
+/* The recipe catalogue has its own search field and keeps the market controls intact. */
+html[data-page=recipes] .bar :is(#recent,#categories,.filters,#gear),
+html[data-page=recipes] #main>:not(#recipePage,#notice){display:none!important}
+#recipeFind{flex:1;min-width:0;position:relative}
+#recipeFind>span{position:absolute;top:50%;left:12px;transform:translateY(-50%);font-size:16px;pointer-events:none}
+#recipeQ{appearance:none;width:100%;height:42px;padding:0 36px;background:white;border:1px solid #cbd5e1;border-radius:12px;font-size:15px;outline:none}
+#recipeQ:focus{border-color:var(--accent);box-shadow:0 0 0 3px #2563eb1a}
+#recipeQ::-webkit-search-cancel-button{display:none}
+#recipeClear{position:absolute;top:50%;right:8px;transform:translateY(-50%);height:26px;width:26px;border-radius:50%;background:#e2e8f0;color:#475569;font-size:16px}
+#itemGuide{display:inline-flex;align-items:center}
+.tabs [data-tab=recipes]:not(.on){color:#8d4411;background:#fff6e6}
+.tabs [data-tab=recipes].on,.bottom [data-tab=recipes].on{color:#83400c;background:#ffedd2}
+.bottom{grid-template-columns:repeat(4,minmax(0,1fr))}
+.bottom [data-tab=recipes].on{border-radius:12px}
+#recipeTools{padding-top:2px}
+#recipeCategories{padding-block:7px}
+#recipeCategories button{font-weight:600;min-height:30px}
+#recipeCategories button.on{background:var(--navy);color:white}
+.recipeFilters,#recipeIntro,.recipeHeading,.recipeBottom,.recipePrice,.recipeIngredients{display:flex;align-items:center;gap:8px}
+.recipeFilters{flex-wrap:wrap}
+.recipeFilters select{background:white;max-width:100%;height:32px}
+#recipeReset{color:var(--accent);padding:5px 4px}
+#recipeCount{margin-left:auto;color:var(--muted);font-size:13px}
+#recipeIntro{margin:1px 0 12px;flex-wrap:wrap;gap:5px 12px}
+#recipeIntro h2{color:var(--navy);font-size:17px}
+#recipeIntro span{color:#52637b;font-size:12px}
+#recipeRows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#recipeRows .empty{grid-column:1/-1}
+.recipeCard{display:flex;align-items:stretch;flex-direction:column;gap:10px;font-family:inherit;font-size:12px;padding:14px 15px;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.5}
+.recipeHeading{gap:10px}
+.recipeHeading .art{width:43px;height:43px;background:#fffbf3;border-color:#efe3cf;border-radius:11px}
+.recipeHeading .art img{max-width:34px;max-height:34px}
+.recipeHeading>span:nth-child(2){flex:1;min-width:0}
+.recipeHeading strong{font-size:15px;color:var(--navy);line-height:1.4}
+.recipeHeading small{margin-top:3px}
+.recipeHeading>b{font-size:20px;font-weight:400;color:#94a3b8}
+.recipeIngredients{flex-wrap:wrap;align-items:flex-start;gap:5px;color:#564731}
+.recipeIngredients span{background:#fff8ec;border:1px solid #f3e6d0;border-radius:6px;padding:3px 7px;max-width:100%}
+.recipeIngredients b{color:#8a480f;font-size:12px;white-space:nowrap}
+.recipeBottom,.recipePrice{justify-content:space-between;flex-wrap:wrap;gap:3px 6px}
+.recipeBottom{margin-top:auto;color:#52637b}
+.recipePrice{border-top:1px dashed var(--edge);padding-top:8px;color:var(--teal);font-weight:600}
+.recipePrice b{color:var(--accent)}
+#recipeMore{display:block;margin:14px auto 0;border:var(--border);border-radius:10px;min-height:40px;padding:8px 16px;color:var(--navy);background:white;font-weight:600}
+@media(hover:hover){
+  .recipeCard:hover,#recipeMore:hover{border-color:#a8bfdc;box-shadow:0 3px 12px #1e3a5f12}
+}
+@media(max-width:1099px){#recipeRows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:768px) and (max-width:959px){
+  .tabs button{padding-inline:8px;font-size:12px}
+  .tabs button span{margin-right:2px}
+  #itemGuide,#boxes{font-size:12px;padding-inline:8px}
+  .findLine{gap:6px}
+}
+@media(min-width:768px) and (max-width:839px){
+  .tabs button{padding-inline:7px}
+  .tabs button span,#boxes span{display:none}
+}
+@media(max-width:767px){
+  .recipeCard{padding:12px;gap:8px}
+  .recipeHeading{gap:8px}
+  .recipeHeading strong{font-size:14px}
+  .recipeHeading .art{height:39px;width:39px}
+  #recipeIntro h2{font-size:15px}
+  #recipeIntro span,#recipeCount{font-size:11.5px}
+  #recipeRows{gap:9px}
+  #recipeQ{font-size:16px}
+  .recipeFilters{gap:5px}
+  .recipeFilters select{padding-inline:6px}
+  #recipeCategories button{min-height:32px}
+}
+@media(max-width:610px){#recipeRows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:415px){
+  .recipeFilters select{font-size:11.5px;padding-left:4px;padding-right:0}
+  #recipeReset{padding-inline:2px;font-size:11px}
+  #recipeCount{font-size:11px}
+  .recipeHeading .tag{font-size:10.5px;padding-inline:5px}
+}
+@media(max-width:360px){
+  .recipeFilters:has(#recipeReset:not([hidden])) #recipeCount{width:100%;text-align:right}
+  .recipeHeading .tag{white-space:normal;max-width:56px}
+}
+@media(max-height:500px) and (max-width:1099px){
+  #recipeQ{height:34px}
+  #recipeCategories{padding-block:4px}
+}
+@media(max-height:500px) and (max-width:450px){
+  .bottom button{font-size:10px;gap:2px}
+  .bottom button span{font-size:14px}
+}

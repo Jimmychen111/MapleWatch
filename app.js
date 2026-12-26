@@ -23,7 +23,7 @@
     }return groups.join('，');
   };
   const unique=a=>[...new Set(a)];
-  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replaceAll('能手册','技能手册').replaceAll('商人','摊主');
+  const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replaceAll('能手册','技能手册').replaceAll('商人','摊主').replaceAll('纳米','奈米');
   const words=q=>norm(q).trim().split(/\s+/).filter(Boolean);
   const avg=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
   const median=v=>{const m=v.slice().sort((a,b)=>a-b);return m.length?(m[(m.length-1)>>1]+m[m.length>>1])/2:null;};
@@ -34,7 +34,7 @@
   const delta=g=>g.change==null?tag('新记录'):Math.abs(g.change)<.5?tag('持平'):tag((g.change<0?'↓':'↑')+percent(g.change),g.change<0?'green':'red');
   const byPrice=(a,b)=>a.unit-b.unit||a.price-b.price||a.room-b.room||a.floor-b.floor||a.slot-b.slot;
   const categories={all:'全部分类',consume:'🧪 消耗/补给',material:'💎 材料/杂货',equip:'⚔️ 装备/武器',other:'📦 其他物品',scroll:'📜 卷轴',card:'🃏 怪物卡片',book:'📘 技能手册'};
-  const tabs={summary:['📊','查价汇总'],listings:['📋','在售明细'],movers:['🔥','捡漏与异动']};
+  const tabs={summary:['📊','查价汇总'],listings:['📋','在售明细'],movers:['🔥','捡漏与异动'],recipes:['🔨','配方']};
   const ranks={bargain:'🔥 抄底捡漏',down:'📉 近期降价',up:'📈 近期涨价',sold:'🏷️ 热门已售空'};
   const sortLabels={atk:'最高攻',matk:'最高魔攻',plus:'最高强化',stat:'最高主属性',level:'最高等级'};
   const primary=['力量','敏捷','智力','运气'];
@@ -334,6 +334,10 @@
         const place=token.match(/^(?:第)?(\d{1,2})(洞|层)$/);
         if(place)return (place[2]==='洞'?r.room:r.floor)===Number(place[1]);
         if(token.includes('必成'))return r.search.includes('必成')&&token.split('必成').every(v=>r.search.includes(v));
+        if(r.id===2070019&&['科技飞镖','科技镖','高科技飞镖','电光飞镖'].includes(token))return true;
+        if(r.id===2070016||r.id===4031912)token=token.replace('水晶飞镖','水晶齿轮镖');
+        if(r.id===4031910)token=token.replace('闪耀手套制作卷轴','闪耀手套锻造指南');
+        if(r.id>=4032166&&r.id<=4032168)return r.search.replace(/[()]/g,'').includes(token.replace(/[()]/g,''));
         return r.search.includes(token);
       });
     };
@@ -361,7 +365,8 @@
   }
   function setTabs(){
     for(const bar of els('nav'))bar.innerHTML=Object.entries(tabs).map(([k,[emoji,title]])=>btn('tab',k,`<span>${emoji}</span>${bar.classList.contains('bottom')?title.replace('与',''):title}`,k===tab)).join('');
-    $('categories').innerHTML=Object.entries(categories).map(([k,label])=>btn('cat',k,label,k===category)).join('');
+    el('.tabs [data-tab=recipes]').id='recipes';
+    $('categories').innerHTML='<button id="monsterGuide" data-monsters="" aria-haspopup="dialog">👾 怪物图鉴</button><button id="scrollGuide" data-scroll-query="" aria-haspopup="dialog">📜 卷轴出处</button>'+Object.entries(categories).map(([k,label])=>btn('cat',k,label,k===category)).join('');
   }
   function savedLabel(){
     $('savedN').textContent=saved.size?' ('+saved.size+')':'';
@@ -496,7 +501,8 @@
     if(!shown.length){
       list.className='';
       const title=savedOnly&&!saved.size?'还没有收藏，打开物品详情可点击星标收藏':tab==='movers'?'当前筛选下暂无该类异动记录':'没有匹配的在售商品';
-      list.innerHTML=`<section class="box empty"><b>${title}</b><button data-all>查看全部行情</button></section>`;
+      const craft=$('q').value.trim()?'<button data-recipes>查制作配方</button>':'';
+      list.innerHTML=`<section class="box empty"><b>${title}</b>${craft}<button data-all>查看全部行情</button></section>`;
     }else{
       const filter=gearFilters();
       const cards=shown.slice(append?list.childElementCount:0,limit).map(r=>tab==='summary'?itemCard(r,filter):tab==='listings'?rowLine(r):movement(r)).join('');
@@ -522,6 +528,7 @@
     if(reset)limit=60;
     document.documentElement.dataset.page=tab;
     setTabs();savedLabel();
+    if(switchCatalogue())return;
     const filter=gearFilters(),query=$('q').value.trim();
     const isList=tab==='listings',isMoving=tab==='movers';
     $('sort').hidden=$('toggleGear').hidden=isMoving;
@@ -557,7 +564,7 @@
     showingHighlights=tab==='summary'&&!scoped&&getSort()==='popular';
     if(showingHighlights)spotlight();
     showHighlights();
-    paint();pastMatches(accepts);
+    paint();pastMatches(accepts);marketLinks(query);
   }
   function clearGear(close=false){
     for(const input of els('input,select',$('gear'))){
@@ -577,11 +584,16 @@
     if(clean)clearAll();
     tab=next;
     if(next==='movers'&&!gearFilters().count)$('gear').hidden=true;
-    const target=savedOnly?'saved':({summary:'market',listings:'listings',movers:'deals'})[next];
+    const target=next==='recipes'?'recipes':savedOnly?'saved':({summary:'market',listings:'listings',movers:'deals'})[next];
     if(saveHistory&&location.hash!=='#'+target)history.pushState(null,'','#'+target);
     render();window.scrollTo(0,0);
   }
-  function restore(){clearAll();savedOnly=location.hash==='#saved';go(location.hash==='#deals'?'movers':location.hash==='#listings'?'listings':'summary',false,false);}
+  function restore(){
+    if(location.hash==='#recipes')return go('recipes',false,false);
+    if(tab!=='recipes')clearAll();
+    savedOnly=location.hash==='#saved';
+    go(location.hash==='#deals'?'movers':location.hash==='#listings'?'listings':'summary',false,false);
+  }
   function find(value,seller=false){clearAll();$('q').value=value;go(seller?'listings':'summary');}
   function quick(k){
     clearAll();if(k==='down'||k==='bargain'){rank=k;go('movers');return;}
@@ -623,7 +635,7 @@
       <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞</p>`).join('')}</section>`);
   }
   function changelog(){
-    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>2026 年 12 月 26 日 · 历史查价</h3>
+    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>独立配方页</h3><p>点导航栏的“配方”查看全部可制作的物品。选择“只搜材料”可反查用途。按职业、制作方式筛选，点开成品核对材料、用量和报价。</p><h3>冒险助手 · 道具资料</h3><p>新增飞镖、子弹、箭矢弩矢等八类道具。可查询制作地点、材料用量和本轮报价，点击材料名查看用途，点击查价查看摊位。</p><p>在搜索框旁点“道具”查看冒险助手资料。点开商品能查看制作要求和材料用途。宝石合成按道具包中的权重显示随机产出概率。</p><h3>2026 年 12 月 26 日 · 历史查价</h3>
       <p>点击物品切换历史售价和历史成交参考。可按时间、摊主和装备属性筛选，展开明细核对组价、单价与位置。本轮没在售的商品也能搜到历史。成交参考按售空标价去重，无法确认实际成交金额。</p>
       <h3>横屏与竖屏排版</h3>
       <p>筛选栏可切换卡片、单列和竖屏适应。自动模式根据窗口方向和宽度调整。用单列逐行比价，用竖屏查看紧凑的双列或单列。点击“热搜与精选捡漏”可展开推荐。浏览器会记住排版选择。</p>
@@ -641,8 +653,762 @@
     const size=amount?'约 '+(amount/1048576).toFixed(1)+' MB ':'';
     dialogFrame('🧹 清理缓存','',`<section class="explain"><p>清除当前浏览器中${size}行情、历史与图标缓存并重新加载。保留收藏和最近查看，不影响已发布的市场数据。</p><div class="actions"><button data-close>取消</button><button class="on" data-purge>清理并刷新</button></div></section>`);
   }
+  // Keep the catalogue independent of the current market and its filters.
+  let catalogue=null,catalogueLoad=null,recipeGroup='',recipeLimit=36,recipeHits=[];
+  const recipeGroups=[
+    ['','全部'],['战士装备锻造','战士'],['魔法师装备锻造','魔法师'],['弓箭手装备锻造','弓箭手'],
+    ['飞侠装备锻造','飞侠'],['海盗装备锻造','海盗'],['宝石/通用合成','宝石与通用'],
+    ['ammo','飞镖与弹药'],['other','其他制作']
+  ];
+  function recipeEntries(book){
+    const allIds=new Set([...book.original.keys(),...book.links.filter(r=>r.plans.length).map(r=>r.id)]);
+    return [...allIds].map(id=>{
+      const item=book.items[id],forge=book.original.get(id),info=book.guide.get(id),plans=info?.plans||[];
+      const name=info?.name||item.name,group=forge?.category||(['飞镖','子弹','箭矢弩矢'].includes(info.category)?'ammo':'other');
+      const names=unique([name,item.name,...(info?.aliases||[]),String(id)].map(norm));
+      const product=[...names,norm(item.sub),norm(forge?.category),norm(info?.category)].join(' ');
+      const ingredients=[];
+      if(forge){
+        for(const [k,n] of forge.materials)ingredients.push([k,book.items[k].name,n]);
+        if(forge.extra)ingredients.push([forge.extra,book.items[forge.extra].name,null]);
+      }
+      const list=ingredients.slice();
+      for(const p of plans)list.push(...p.ingredients);
+      const material=norm(list.flatMap(([k,n])=>[n,k||'',book.items[k]?.name,...(book.guide.get(k)?.aliases||[])]).join(' '));
+      const locations=unique(plans.flatMap(p=>p.locations.map(l=>l.npc+' '+l.map)));
+      const search=[product,material,norm(locations.join(' '))].join(' ');
+      return {id,name,item,group,forge,info,plans,names,product,material,search,locations,
+        ingredients:forge?ingredients:plans[0].ingredients};
+    });
+  }
+  function clearRecipeFilters(query=''){
+    $('recipeQ').value=query;
+    $('recipeScope').value='any';$('recipeMethod').value='';
+    recipeGroup='';recipeLimit=36;
+    $('recipeCategories').scrollLeft=0;
+  }
+  function recipeCard(r,prices){
+    const {id,name,item,ingredients,plans,forge,info}=r;
+    const quote=prices.get(id),label=forge?forge.category.replace('装备锻造','锻造'):info.category;
+    const fee=forge?forge.fee:plans[0].fee;
+    const required=ingredients.filter(v=>v[2]!=null);
+    const materials=required.map(([,n,k])=>`<span>${esc(n)} <b>×${exact(k)}</b></span>`).join('');
+    const source=forge?'角色 Lv.'+forge.level+' · 技能 Lv.'+forge.skill:esc(plans[0].locations[0]?.npc||'NPC 制作');
+    const detail=forge?.outcomes?tag('随机产出','blue'):forge&&plans.length?tag('两种做法','gold'):'';
+    const marketPrice=quote?'成品最低 '+money(quote.unit):market?'成品暂无报价':'暂无行情';
+    return `<button class="box recipeCard" data-recipe="${id}" aria-haspopup="dialog">
+      <span class="recipeHeading">${linkArt(item)}<span><strong>${esc(name)}</strong><small>${esc(label)} · ${id}</small></span>${detail}<b aria-hidden="true">›</b></span>
+      <span class="recipeIngredients">${materials}</span>
+      <span class="recipeBottom"><span>${source}</span><span>${fee==null?'制作费未注明':'制作费 '+money(fee)}</span></span>
+      <span class="recipePrice">${marketPrice}<b>查看配方 ›</b></span>
+    </button>`;
+  }
+  function paintRecipes(append=false){
+    const list=$('recipeRows'),count=$('recipeCount'),more=$('recipeMore');
+    const query=$('recipeQ').value.trim(),scope=$('recipeScope').value,method=$('recipeMethod').value;
+    $('recipeClear').hidden=!$('recipeQ').value;
+    $('recipeReset').hidden=!(query||recipeGroup||scope!=='any'||method);
+    for(const node of els('[data-recipe-group]')){
+      const selected=node.dataset.recipeGroup===recipeGroup;
+      node.classList.toggle('on',selected);node.setAttribute('aria-pressed',String(selected));
+    }
+    if(!catalogue)return;
+    if(!append){
+      const tokens=words(query),whole=norm(query);
+      recipeHits=catalogue.filter(r=>{
+        if(recipeGroup&&recipeGroup!==r.group)return false;
+        if(method==='forge'&&!r.forge||method==='npc'&&!r.plans.length||method==='random'&&!r.forge?.outcomes)return false;
+        const hay=scope==='product'?r.product:scope==='ingredient'?r.material:r.search;
+        return tokens.every(t=>hay.includes(t));
+      });
+      if(query&&scope!=='ingredient'){
+        const score=r=>r.names.includes(whole)?0:tokens.every(t=>r.product.includes(t))?1:2;
+        recipeHits.sort((a,b)=>score(a)-score(b));
+      }
+      list.replaceChildren();
+    }
+    count.textContent=`共 ${recipeHits.length} 种成品`;
+    $('recipeCaption').textContent='点成品查看用量与估价，点材料查价';
+    const start=append?list.childElementCount:0,prices=recipeQuotes();
+    list.insertAdjacentHTML('beforeend',recipeHits.slice(start,recipeLimit).map(r=>recipeCard(r,prices)).join(''));
+    if(!recipeHits.length)list.innerHTML='<div class="box empty"><b>没有匹配的配方</b>试试成品名、材料名或编号。<div><button data-reset-recipes>查看全部配方</button></div></div>';
+    more.hidden=recipeLimit>=recipeHits.length;
+    more.textContent='加载更多配方（剩余 '+Math.max(0,recipeHits.length-recipeLimit)+' 种）';
+  }
+  function filterRecipes(){
+    recipeLimit=36;paintRecipes();window.scrollTo(0,0);
+  }
+  function showCatalogue(){
+    if(!$('recipeCategories').childElementCount)$('recipeCategories').innerHTML=recipeGroups.map(([key,n])=>btn('recipe-group',key,n,recipeGroup===key)).join('');
+    paintRecipes();
+    if(catalogue||catalogueLoad)return;
+    $('recipeIntro').hidden=false;
+    $('recipeCount').textContent='加载中…';$('recipeCaption').textContent='正在读取制作资料…';
+    $('recipeRows').innerHTML='';$('recipeMore').hidden=true;
+    const pending=catalogueLoad=recipeBook();
+    pending.then(book=>{
+      if(catalogueLoad!==pending)return;
+      catalogue=recipeEntries(book);
+      if(tab==='recipes')paintRecipes();
+    }).catch(()=>{
+      if(catalogueLoad!==pending)return;
+      $('recipeCount').textContent='暂未加载';
+      $('recipeCaption').textContent='配方资料暂时无法读取';
+      $('recipeRows').innerHTML='<div class="box empty"><b>配方加载失败，请检查网络。</b><button data-retry-recipes>重新加载配方</button></div>';
+    }).finally(()=>{if(catalogueLoad===pending)catalogueLoad=null;});
+  }
+  function switchCatalogue(){
+    const active=tab==='recipes';
+    for(const id of ['recipeFind','recipePage','recipeTools'])$(id).hidden=!active;
+    for(const id of ['search','itemGuide','boxes'])$(id).hidden=active;
+    document.title=active?'制作配方 · 枫叶集市':'MapleSchool市场查价助手 · 枫叶集市';
+    if(active)showCatalogue();
+    return active;
+  }
+  $('recipeFind').onsubmit=e=>{e.preventDefault();filterRecipes();$('recipeQ').blur();};
+  $('recipeClear').onclick=()=>{$('recipeQ').value='';filterRecipes();$('recipeQ').focus();};
+  $('recipeQ').oninput=$('recipeMethod').onchange=$('recipeScope').onchange=filterRecipes;
+  $('recipeReset').onclick=()=>{clearRecipeFilters();filterRecipes();};
+  $('recipeMore').onclick=()=>{recipeLimit+=36;paintRecipes(true);};
+
+  // The recipe index is independent of each market snapshot. Resolve prices afresh by ID.
+  let recipeRequest=null;
+  function recipeBook(){
+    if(!recipeRequest)recipeRequest=fetch('./data/recipes.json?v=261227craft1',{credentials:'omit',signal:AbortSignal.timeout(45000)})
+      .then(async response=>{
+        if(!response.ok)throw Error('配方暂不可用');
+        const {atlas,items,recipes,links=[],boxes={towns:[],prizes:[]},scrolls=[]}=await response.json();
+        const byId=new Map(),uses=new Map(),outcomes=new Map();
+        const add=(map,id,r)=>{if(!map.has(id))map.set(id,[]);map.get(id).push(r);};
+        for(const r of recipes){
+          byId.set(r.id,r);
+          const ids=r.materials.map(([id])=>id);
+          if(r.extra)ids.push(r.extra);
+          for(const id of unique(ids))add(uses,id,r);
+          for(const [id] of r.outcomes||[])if(id!==r.id)add(outcomes,id,r);
+          r.product=norm([r.id,items[r.id].name,items[r.id].sub,r.category].join(' '));
+          r.search=r.product+' '+norm(ids.map(id=>id+' '+items[id].name).join(' '));
+        }
+        const original=new Map(byId);
+        const guide=new Map(links.map(r=>[r.id,r]));
+        for(const r of links){
+          r.product=norm([r.id,r.name,items[r.id].name,r.category,...r.aliases].join(' '));
+          r.search=r.product+' '+norm(r.plans.flatMap(p=>[
+            ...p.ingredients.map(([id,n])=>[id,n,items[id]?.name].join(' ')),
+            ...p.locations.map(l=>l.npc+' '+l.map)
+          ]).join(' '));
+          byId.set(r.id,r);
+        }
+        const boxById=new Map();
+        for(const r of boxes.prizes){
+          r.search=norm([r.name,r.id,...r.towns].join(' '));
+          if(r.id)boxById.set(r.id,r);
+        }
+        const scrollById=new Map();
+        for(const r of scrolls){
+          r.search=norm([r.id,r.name,items[r.id]?.name,r.info,...Object.keys(r.sources),...Object.values(r.sources).flat(),...r.quests,...r.extra].join(' '));
+          if(r.id)scrollById.set(r.id,r);
+        }
+        return {atlas:indexMonsters(atlas,items),items,recipes,byId,uses,outcomes,links,original,guide,boxes,boxById,scrolls,scrollById};
+      }).catch(err=>{recipeRequest=null;throw err;});
+    return recipeRequest;
+  }
+  function linkMatches(book,query){
+    const tokens=words(query);
+    if(!tokens.length)return [];
+    const score=r=>r.id===+query||[r.name,...r.aliases].some(n=>norm(n)===norm(query))?0:
+      tokens.every(t=>r.product.includes(t))?1:2;
+    return book.links.filter(r=>tokens.every(t=>r.search.includes(t))).sort((a,b)=>score(a)-score(b));
+  }
+  function linkArt(item){
+    return validIcon(item.icon)?icon({meta:{src:png(item.icon)}},'small'):'';
+  }
+  function linkLabel(book,r){
+    const p=r.plans[0],quote=book.quotes.get(r.id);
+    const price=quote?'最低 '+money(quote.unit):'暂无报价';
+    const hint=p?p.ingredients.length+' 种材料':r.usedBy.length?'可制 '+r.usedBy.length+' 种道具':'查看资料';
+    return `<button data-recipe="${r.id}" class="usageBtn">${linkArt(book.items[r.id])}<span><strong>${esc(r.name)}</strong><small>${esc(r.category)} · ${price}</small></span><b>${hint} ›</b></button>`;
+  }
+  function boxMatches(book,query,town=''){
+    const terms=words(query);
+    return book.boxes.prizes.filter(r=>(!town||r.towns.includes(town))&&terms.every(t=>r.search.includes(t)));
+  }
+  function boxSource(r){
+    if(!r)return '';
+    return `<div class="craftRelated boxSource"><b>快乐百宝箱</b>${r.towns.map(t=>`<button data-town="${esc(t)}">${esc(t)} ›</button>`).join('')}</div>`;
+  }
+  async function openBoxes(town='',query=''){
+    chart=null;historyView=null;activeGroup=null;
+    dialogFrame('🎁 快乐百宝箱','','<section id="boxView">正在读取奖池…</section>');
+    const root=$('boxView');
+    let book;
+    try{book=await recipeBook();}
+    catch{
+      if(root.isConnected){
+        root.innerHTML='奖池读取失败。<button class="craftLink">重试</button>';
+        el('button',root).onclick=()=>openBoxes(town,query);
+      }
+      return;
+    }
+    if(!root.isConnected||!dialog.open)return;
+    const prices=recipeQuotes();
+    const {towns,prizes}=book.boxes;
+    root.innerHTML=`<div class="boxTools"><input id="boxQ" type="search" maxlength="100" aria-label="搜索奖品、地点或编号" placeholder="搜奖品、地点或编号">
+      <select id="boxTown" aria-label="百宝箱地点"><option value="">全部地点</option>${towns.map(t=>`<option value="${esc(t)}">${esc(t)} · ${prizes.filter(r=>r.towns.includes(t)).length} 种</option>`).join('')}</select></div>
+      <div class="wxScope"><span id="boxCount" role="status"></span><button id="boxLive" aria-pressed="false">只看在售</button></div>
+      <small>来源为冒险助手 NPC 查询。同名奖品合并显示，未公布抽取概率和数量。卷轴百分比为使用成功率。</small>
+      <div id="boxRows"></div><button id="boxMore">加载更多</button>`;
+    const q=$('boxQ'),place=$('boxTown'),rows=$('boxRows'),more=$('boxMore'),sale=$('boxLive');
+    q.value=query;place.value=town;
+    let filtered=[],limit=0,inStock=false;
+    function append(){
+      const page=filtered.slice(limit,limit+36);
+      rows.insertAdjacentHTML('beforeend',page.map(r=>{
+        const quote=prices.get(r.id);
+        const price=quote?'最低 '+money(quote.unit)+' · 库存 '+exact(quote.stock):r.id?'暂无报价':r.ambiguous?'多个同名编号':'未匹配编号';
+        const art=r.id?linkArt(book.items[r.id]):'';
+        return `<button class="boxRow" data-material="${esc(r.name)}" data-item-id="${r.id||''}">${art}<span><strong>${esc(r.name)}</strong><small>${r.towns.map(esc).join('、')}</small><b>${price} · ${r.id?'查价':'按名称查找'} ›</b></span></button>`;
+      }).join(''));
+      limit+=page.length;more.hidden=limit>=filtered.length;
+    }
+    function filter(){
+      const matches=boxMatches(book,q.value,place.value);
+      filtered=inStock?matches.filter(r=>prices.has(r.id)):matches;
+      $('boxCount').textContent=(place.value||towns.length+' 个地点')+' · '+filtered.length+' 种奖品';
+      rows.textContent=filtered.length?'':'没有符合条件的奖品，请调整筛选。';
+      limit=0;append();
+    }
+    q.oninput=place.onchange=filter;more.onclick=append;
+    sale.onclick=()=>{inStock=!inStock;sale.setAttribute('aria-pressed',String(inStock));filter();};
+    filter();
+  }
+  const mobNorm=value=>norm(value).replace(/\s+/g,'').replaceAll('・','·').replaceAll('黃金法冠','黄金法冠');
+  function indexMonsters(atlas,items){
+    const {monsters,loot,cards}=atlas;
+    const names=new Map(),sourceById=new Map(),byCard=new Map(),sourceByName=new Map();
+    function add(map,key,row){
+      if(!map.has(key))map.set(key,[]);
+      const group=map.get(key);
+      if(group.at(-1)!==row)group.push(row);
+    }
+    for(const d of loot){
+      d.product=items[d.id]?.name||d.name;
+      d.terms=unique([d.name,d.product,d.id].filter(Boolean).map(mobNorm));
+    }
+    monsters.forEach((m,i)=>{
+      m.index=i;
+      m.keys=[m.name,m.original||m.name];
+      names.set(m.name,m);
+      names.set((m.original||m.name)+' Lv.'+m.level+' '+m.type,m);
+      for(const id of [...m.cards,...(m.candidates||[])]){
+        const card=cards[id];
+        m.keys.push(card.name,items[id].name,String(card.mob),String(id));
+        add(byCard,id,m);
+      }
+      m.keys=unique(m.keys.map(mobNorm));
+      m.areas=m.maps.map(mobNorm);
+      m.info=[m.type,'Lv.'+m.level,m.weakness].filter(Boolean).map(mobNorm);
+      m.drops=m.loot.map(id=>loot[id]);
+      for(const item of m.drops){
+        if(item.id)add(sourceById,item.id,m);
+        add(sourceByName,item.name,m);
+      }
+    });
+    return {...atlas,names,sourceById,sourceByName,byCard};
+  }
+  function monsterHits(book,query,mode='',type='',strict=false){
+    const tokens=words(query).map(mobNorm),whole=mobNorm(query);
+    const hit=values=>values.some(k=>k===whole);
+    const matches=(values,t)=>values.some(k=>strict?k===whole:k.includes(t));
+    const result=[];
+    for(const m of book.atlas.monsters){
+      if(type&&m.type!==type)continue;
+      let reason='',rank=9,matched=true;
+      if(whole){
+        for(const t of strict?[whole]:tokens){
+          if((!mode||mode==='name')&&matches(m.keys,t)){
+            rank=Math.min(rank,mobNorm(m.name)===whole?0:hit(m.keys)?1:4);
+            continue;
+          }
+          const place=(!mode||mode==='map')&&m.areas.findIndex(v=>strict?v===whole:v.includes(t));
+          if(place!==false&&place>=0){
+            if(!reason)reason='出没地 · '+m.maps[place];
+            rank=Math.min(rank,m.areas[place]===whole?2:5);
+            continue;
+          }
+          const item=(!mode||mode==='drop')&&m.drops.find(d=>matches(d.terms,t));
+          if(item){
+            if(!reason)reason='掉落 · '+item.name;
+            rank=Math.min(rank,hit(item.terms)?3:6);
+            continue;
+          }
+          if(!mode&&!strict&&m.info.some(x=>x.includes(t)))continue;
+          matched=false;break;
+        }
+      }
+      if(matched)result.push({m,rank,reason});
+    }
+    return result.sort((a,b)=>a.rank-b.rank||a.m.level-b.m.level||a.m.index-b.m.index);
+  }
+  function mobFace(book,m){
+    const art=book.items[m.cards[0]];
+    return art?.icon?linkArt(art):'<span class="mobBlank" aria-hidden="true">◆</span>';
+  }
+  function mobButton(m,label=m.name,cls='mobLink'){
+    return '<button class="'+cls+'" data-mob="'+m.index+'">'+esc(label)+'</button>';
+  }
+  function mobOrigins(book,id){
+    const a=book.atlas,ms=a.sourceById.get(id),profiles=a.byCard.get(id);
+    const group=(label,rows)=>rows?.length?'<section class="mobOrigins"><strong>'+label+' · '+rows.length+'</strong><div>'+rows.map(m=>mobButton(m,m.name+' Lv.'+m.level)).join('')+'</div></section>':'';
+    return group(profiles?.some(m=>m.candidates)?'皮亚奴斯 · 卡片编号与左右侧对应待确认':'冒险助手 · 对应怪物',profiles)+group('冒险助手 · 掉落怪物',ms);
+  }
+
+  async function openMonsters(query='',target=null,scope='',exactOnly=false){
+    chart=null;historyView=null;activeGroup=null;
+    dialogFrame('怪物图鉴','','<section id="monsterView">正在读取怪物图鉴…</section>');
+    const root=$('monsterView'),body=$('dialogBody');
+    let book;
+    try{book=await recipeBook();}
+    catch{
+      if(root.isConnected){
+        root.innerHTML='图鉴读取失败。<button class="craftLink">重试</button>';
+        el('button',root).onclick=()=>openMonsters(query,target,scope,exactOnly);
+      }
+      return;
+    }
+    if(!root.isConnected||!dialog.open)return;
+    const a=book.atlas,prices=recipeQuotes(),types=unique(a.monsters.map(m=>m.type));
+    root.innerHTML=`<section id="mobList">
+      <div class="mobTools">
+        <input id="mobQ" type="search" autocomplete="off" maxlength="100" aria-label="查找怪物、出没地、掉落或编号" placeholder="搜怪物、出没地、掉落或编号">
+        <select id="mobScope" aria-label="按字段查找"><option value="">全部字段</option><option value="name">怪物 / 卡片</option><option value="map">出没地</option><option value="drop">掉落物</option></select>
+      </div>
+      <div class="mobFilters"><span id="mobResults" role="status"></span>
+        <select id="mobType" aria-label="怪物类型"><option value="">全部类型</option>${types.map(v=>'<option>'+esc(v)+'</option>').join('')}</select>
+        <button id="mobExact" aria-pressed="false">精准匹配</button>
+      </div>
+      <div id="mobRows"></div><button id="mobMore" hidden>加载更多怪物</button>
+    </section><section id="mobDetail" hidden></section>`;
+    const q=$('mobQ'),field=$('mobScope'),type=$('mobType'),toggle=$('mobExact'),list=$('mobList'),rows=$('mobRows'),more=$('mobMore'),detail=$('mobDetail');
+    let strict=exactOnly,filtered=[],shown=0,scroll=0;
+    q.value=query;field.value=scope;
+    function append(){
+      const slice=filtered.slice(shown,shown+36);
+      rows.insertAdjacentHTML('beforeend',slice.map(({m,reason})=>{
+        const text=reason||m.maps[0]||'暂无出没地记录';
+        return `<button class="mobRow" data-profile="${m.index}">
+          ${mobFace(book,m)}<span><strong>${esc(m.name)}</strong>
+          <small>${esc(text)}</small><small>${m.maps.length} 个出没地 · ${m.loot.length} 条掉落</small></span>
+          <span class="mobLevel">Lv.${m.level}${m.type==='BOSS'?'<b>BOSS</b>':''}</span></button>`;
+      }).join(''));
+      shown+=slice.length;more.hidden=shown>=filtered.length;
+    }
+    function filter(){
+      filtered=monsterHits(book,q.value,field.value,type.value,strict);
+      toggle.setAttribute('aria-pressed',String(strict));
+      $('mobResults').textContent=filtered.length+' 只怪物';
+      rows.textContent='';
+      if(!filtered.length)rows.innerHTML='<p class="mobNone">没有符合条件的怪物。<button data-unfilter>清空筛选</button></p>';
+      shown=0;append();
+    }
+    function showList(){
+      $('dialogTitle').textContent='怪物图鉴';
+      detail.hidden=true;list.hidden=false;body.scrollTop=scroll;
+    }
+    function inspectMonster(m){
+      if(!m)return;
+      scroll=body.scrollTop;
+      list.hidden=true;detail.hidden=false;
+      $('dialogTitle').textContent=m.name+' · 怪物图鉴';
+      paintMonster(book,m,prices,detail);
+      body.scrollTop=0;
+      el('[data-mob-back]',detail)?.focus({preventScroll:true});
+    }
+    root.addEventListener('click',e=>{
+      const b=e.target.closest('button');if(!b)return;
+      const d=b.dataset;
+      if('profile' in d)inspectMonster(a.monsters[+d.profile]);
+      if('mobBack' in d){
+        const selected=d.mobBack;
+        showList();
+        (el('[data-profile="'+selected+'"]',rows)||q).focus({preventScroll:true});
+      }
+      if('unfilter' in d||'mapQuery' in d||'dropQuery' in d){
+        type.value='';strict=!('unfilter' in d);
+        field.value='mapQuery' in d?'map':'dropQuery' in d?'drop':'';
+        q.value=d.mapQuery??d.dropQuery??'';
+        scroll=0;filter();showList();q.focus({preventScroll:true});
+      }
+    });
+    q.oninput=field.onchange=type.onchange=filter;
+    q.onkeydown=e=>{if(e.key==='Enter'&&filtered.length===1)inspectMonster(filtered[0].m);};
+    toggle.onclick=()=>{strict=!strict;filter();};
+    more.onclick=append;
+    filter();
+    if(target!=null)inspectMonster(a.monsters[target]);
+  }
+
+  function paintMonster(book,m,prices,detail){
+    const maps=m.maps.map(place=>`<button data-map-query="${esc(place)}">${esc(place)}</button>`).join('');
+    const phases=[];
+    for(const cell of m.stages){
+      if(!phases.length||cell.endsWith(':'))phases.push(esc(cell));
+      else if(cell!=='\\')phases[phases.length-1]+=' · '+esc(cell);
+    }
+    const cards=[...m.cards,...(m.candidates||[])].map(id=>{
+      const c=book.atlas.cards[id],item=book.items[id];
+      return `<div class="mobCard"><button class="mobLink" data-material="${esc(item.name)}" data-item-id="${id}">${esc(item.name)} ›</button>
+        ${esc(c.tab)} · 卡片 ${id} · 怪物 ${c.mob} · ${esc(c.name)} Lv.${c.level}
+        ${c.maps.length?'<p>'+c.maps.map(esc).join('、')+'</p>':''}</div>`;
+    }).join('');
+    const stat=(key,value)=>'<span class="mobMetric">'+key+'<strong>'+esc(value)+'</strong></span>';
+    const groups=['全部','装备','消耗品','其它'];
+    detail.innerHTML=`<div class="mobNav"><button class="mobLink" data-mob-back="${m.index}">‹ 返回列表</button><small>来源 · 冒险助手</small></div>
+      <div class="mobStats">${mobFace(book,m)}<div><strong>${esc(m.name)}</strong><small>Lv.${m.level} · ${esc(m.type)}${m.timing?.length?' · '+esc(m.timing.join(' ')):''}</small></div>
+      ${stat('生命值',m.hp)}${stat('经验值',m.exp)}${stat('弱点',m.weakness||'未标注')}</div>
+      <section><h3>出没地 <small>${m.maps.length} 处</small></h3><div class="mobAreas">${maps||'小程序未列出地点'}</div></section>
+      ${m.stages.length?`<details class="mobExtra"><summary>BOSS 阶段</summary>${phases.map(s=>'<p>'+s+'</p>').join('')}</details>`:''}
+      ${cards?`<details class="mobExtra"><summary>本地卡片库 · ${m.candidates?"左右侧编号待确认":"编号与地图"}</summary>${cards}</details>`:''}
+      <section><div class="mobNav"><h3>战利品 <small id="mobDropN"></small></h3><button class="mobLink" id="mobOnSale" aria-pressed="false">只看在售</button></div>
+        <div class="mobDropFilters">${groups.map((k,i)=>`<button data-loot-type="${k}" aria-pressed="${!i}">${k} ${!i?m.drops.length:m.drops.filter(d=>d.group===k).length}</button>`).join('')}</div>
+        <div id="mobLoot"></div>
+      </section>`;
+    let group='全部',sale=false;
+    function showLoot(){
+      const drops=m.drops.filter(d=>(group==='全部'||d.group===group)&&(!sale||prices.has(d.id)));
+      $('mobDropN').textContent=drops.length+' 条';
+      $('mobOnSale').setAttribute('aria-pressed',String(sale));
+      for(const b of els('[data-loot-type]',detail))b.setAttribute('aria-pressed',String(b.dataset.lootType===group));
+      $('mobLoot').innerHTML=drops.map(d=>{
+        const quote=prices.get(d.id),item=book.items[d.id];
+        const label=quote?'最低 '+exact(quote.unit)+' · 库存 '+exact(quote.stock):d.id?'本轮暂无报价':'按名称查价';
+        const alias=d.product!==d.name?' · '+esc(d.product):'';
+        const count=book.atlas.sourceByName.get(d.name).length;
+        const plan=book.byId.has(d.id)||book.uses.has(d.id)?'<button class="mobLink" '+(book.byId.has(d.id)?'data-recipe':'data-uses')+'="'+d.id+'">配方用途</button>':'';
+        const source=count>1?`<button class="mobLink" data-drop-query="${esc(d.name)}">${count} 只掉落</button>`:'';
+        return `<div class="mobLootRow">
+          <button data-material="${esc(d.product)}" data-item-id="${d.id||''}">${item?.icon?linkArt(item):''}<span><strong>${esc(d.name)}</strong><small>${d.group}${alias}</small>
+          <small class="${quote?'mobQuote':''}">${label} ›</small></span></button>${plan||source?'<div class="mobWays">'+plan+source+'</div>':''}</div>`;
+      }).join('')||'<p class="mobNone">'+(sale?'本轮没有匹配的在售物品。':'小程序未列出这类掉落。')+'</p>';
+    }
+    for(const b of els('[data-loot-type]',detail))b.onclick=()=>{group=b.dataset.lootType;showLoot();};
+    $('mobOnSale').onclick=()=>{sale=!sale;showLoot();};
+    showLoot();
+  }
+
+  function scrollSources(book,r,full=false){
+    const groups=Object.entries(r.sources);
+    const lines=groups.map(([label,values])=>`<div><b>${esc(label)}</b> ${values.map(value=>{
+      const mob=label==='掉落怪物'&&(book.atlas.names.get(value)||book.atlas.names.get(value.split(' Lv.')[0]));
+      return mob?mobButton(mob,value):esc(value);
+    }).join(label==='掉落怪物'?'、':'<br>')}</div>`).join('');
+    const extra=[['任务奖励',r.quests],['其他掉落记录',r.extra]].filter(([,values])=>values.length)
+      .map(([title,values])=>`<div><b>${title}</b> ${values.map(esc).join('、')}</div>`).join('');
+    return `<div class="scrollSource"><strong>冒险助手 · ${esc(r.name)}${r.variant?'（同名第 '+r.variant+' 条）':''}</strong>
+      <div class="rollInfo">${esc(r.info)}</div>${lines||'小程序暂无出处信息'}
+      ${extra?`<details ${full?'open':''}><summary>道具包补充 · 以游戏内为准</summary>${extra}</details>`:''}</div>`;
+  }
+  function scrollMatches(book,query){
+    const terms=words(query);
+    return book.scrolls.filter(r=>terms.every(t=>r.search.includes(t)));
+  }
+  async function openScrolls(query=''){
+    chart=null;historyView=null;activeGroup=null;
+    dialogFrame('📜 卷轴出处','','<section id="scrollView">正在读取卷轴…</section>');
+    const root=$('scrollView');
+    let book;
+    try{book=await recipeBook();}
+    catch{
+      if(root.isConnected){
+        root.innerHTML='卷轴读取失败。<button class="craftLink">重试</button>';
+        el('button',root).onclick=()=>openScrolls(query);
+      }
+      return;
+    }
+    if(!root.isConnected||!dialog.open)return;
+    const prices=recipeQuotes(),types=unique(book.scrolls.flatMap(r=>Object.keys(r.sources)));
+    root.innerHTML=`<div class="boxTools"><input id="scrollQ" type="search" maxlength="100" aria-label="卷轴或出处" placeholder="搜卷轴、怪物、NPC、地图">
+      <select id="scrollType" aria-label="出处类型"><option value="">全部出处</option>${types.map(t=>`<option>${esc(t)}</option>`).join('')}<option>任务奖励</option><option>小程序未列出</option></select></div>
+      <div class="wxScope"><span id="scrollCount" role="status"></span><button id="scrollSale" aria-pressed="false">只看在售</button></div>
+      <small>按小程序原顺序收录。同名记录分开展示，市场编号唯一时显示报价。</small>
+      <div id="scrollRows"></div><button id="scrollMore">加载更多</button>`;
+    const q=$('scrollQ'),type=$('scrollType'),rows=$('scrollRows'),more=$('scrollMore'),sale=$('scrollSale');
+    q.value=query;
+    let filtered=[],limit=0,inStock=false;
+    function append(){
+      const page=filtered.slice(limit,limit+20);
+      rows.insertAdjacentHTML('beforeend',page.map(r=>{
+        const quote=prices.get(r.id),item=book.items[r.id];
+        const price=quote?'最低 '+money(quote.unit)+' · 库存 '+exact(quote.stock):r.id?'暂无报价':'按名称查询';
+        return `<article class="rollCard">${scrollSources(book,r,Boolean(q.value.trim()||type.value==='任务奖励'))}
+          <button class="craftLink" data-material="${esc(item?.name||r.name)}" data-item-id="${r.id||''}">${price} · 查价 ›</button></article>`;
+      }).join(''));
+      limit+=page.length;more.hidden=limit>=filtered.length;
+    }
+    function filter(){
+      filtered=scrollMatches(book,q.value).filter(r=>{
+        if(inStock&&!prices.has(r.id))return false;
+        if(type.value==='任务奖励')return r.quests.length||r.sources['任务奖励'];
+        if(type.value==='小程序未列出')return !Object.keys(r.sources).length;
+        return !type.value||r.sources[type.value];
+      });
+      $('scrollCount').textContent=filtered.length+' 条 · '+unique(filtered.map(r=>r.name)).length+' 个名称';
+      rows.textContent=filtered.length?'':'没有找到符合条件的卷轴。';
+      limit=0;append();
+    }
+    q.oninput=type.onchange=filter;more.onclick=append;
+    sale.onclick=()=>{inStock=!inStock;sale.setAttribute('aria-pressed',String(inStock));filter();};
+    filter();
+  }
+  function marketLinks(query){
+    const box=$('marketLinks');
+    box.hidden=true;box.replaceChildren();
+    if(!query||tab!=='summary'||savedOnly||!['all','scroll','card'].includes(category))return;
+    recipeBook().then(book=>{
+      if(query!==$('q').value.trim()||tab!=='summary'||savedOnly||!['all','scroll','card'].includes(category))return;
+      const matches=linkMatches(book,query),prizes=boxMatches(book,query);
+      const rolls=category==='card'?[]:scrollMatches(book,query);
+      const monsters=monsterHits(book,query,category==='card'?'name':'');
+      if(!matches.length&&!prizes.length&&!rolls.length&&!monsters.length)return;
+      book.quotes=recipeQuotes();
+      const item=prizes.find(r=>norm(r.name)===norm(query)||r.id===+query);
+      const hint=item?esc(item.name)+' · '+item.towns.map(esc).join('、'):prizes.length+' 种相关奖品';
+      box.innerHTML=(matches.length?'<h3>冒险助手 · 道具与制作</h3>'+matches.slice(0,6).map(r=>linkLabel(book,r)).join('')+
+        (matches.length>6?'<button class="craftLink" data-guide>查看全部 '+matches.length+' 件 ›</button>':''):'')+
+        (prizes.length?`<button class="boxHint" data-box-query="${esc(query)}"><span><strong>🎁 快乐百宝箱 ›</strong><small>${hint}</small></span></button>`:'');
+      if(rolls.length){
+        const r=rolls.find(r=>norm(r.name)===norm(query)||r.id===+query);
+        const label=r?esc(r.name)+' · '+(Object.keys(r.sources).map(esc).join('、')||'小程序未列出来源'):rolls.length+' 条相关记录';
+        box.insertAdjacentHTML('afterbegin',`<button class="boxHint scrollHint" data-scroll-query="${esc(query)}"><span><strong>📜 卷轴出处 ›</strong><small>${label}</small></span></button>`);
+      }
+      if(monsters.length){
+        const {m,rank}=monsters[0],one=(rank===0&&monsters.filter(({m})=>mobNorm(m.original||m.name)===mobNorm(query)).length===1)||monsters.length===1;
+        const hint=one?esc(m.name)+' · Lv.'+m.level+' · '+m.maps.length+' 个出没地 · '+m.drops.length+' 条掉落':monsters.length+' 只相关怪物 · '+monsters.slice(0,3).map(v=>esc(v.m.name)).join('、');
+        const data=one?'data-mob="'+m.index+'"':'data-monsters="'+esc(query)+'"';
+        box.insertAdjacentHTML('afterbegin','<button class="boxHint mobHint" '+data+'><span><strong>👾 怪物图鉴 ›</strong><small>'+hint+'</small></span></button>');
+      }
+      box.hidden=false;
+    }).catch(()=>{});
+  }
+  function assistantPlan(book,plan,prices){
+    let total=plan.fee??0,missing=0;
+    const rows=plan.ingredients.map(([id,name,n])=>{
+      const q=id&&prices.get(id),item=book.items[id];
+      if(q)total+=n*q.unit;else missing++;
+      const hint=q?'单价 '+exact(q.unit)+' · 库存 '+exact(q.stock):id?'本轮暂无报价':'未匹配编号';
+      const label=`<span><strong>${esc(name)}</strong> <b>× ${exact(n)}</b><small>${hint}</small></span>`;
+      return `<div class="craftRow wxRow">
+        ${id?`<button data-recipe="${id}" title="查看材料资料">${linkArt(item)}${label}</button>`:'<div class="wxPlain">'+label+'</div>'}
+        <div>${q?'<b>'+exact(n*q.unit)+'</b>':''}<button data-material="${esc(item?.name||name)}" data-item-id="${id||''}">${id?'查价':'按名称搜索'} ›</button></div>
+      </div>`;
+    }).join('');
+    const locations=plan.locations.map(l=>`<div><strong>${esc(l.npc)}</strong> · ${esc(l.map)}</div>`);
+    const other=locations.length>1?`<details><summary>另有 ${locations.length-1} 处可制作</summary>${locations.slice(1).join('')}</details>`:'';
+    const fee=plan.fee==null?'小程序未注明制作费':'制作费 '+money(plan.fee)+' 金币';
+    const unknown=missing>0||plan.fee==null;
+    return `<section class="craftPanel wxPlan">
+      <div class="craftTop"><h3>制作材料</h3><span title="${exact(plan.fee)}">${fee}</span></div>
+      <div class="craftReq">${locations[0]||''}${other}</div>
+      ${rows}
+      <div class="craftTotal"><div><strong>${unknown?'已知小计':'单次制作估价'} <b>${missing===plan.ingredients.length&&plan.fee==null?'—':exact(total)}</b> 金币</strong>
+      ${missing?'<em>缺 '+missing+' 种材料报价</em>':''}</div>
+      <small>按本轮最低单价 × 用量，${plan.fee==null?'未计制作费':'含制作费'}。缺价材料未计入，整组购买或库存不足时实际花费可能更高。</small></div>
+    </section>`;
+  }
+  function linkPanel(book,r,prices){
+    const lines=r.info.split('\n').slice(1).filter(t=>!['物品信息','制作','兑换','副本','抽奖','商店'].includes(t));
+    const split=lines.indexOf('掉落怪物');
+    const basics=(split<0?lines:lines.slice(0,split)).join(' · ');
+    const mobs=split<0?[]:lines.slice(split+1).filter(x=>!['普通怪','BOSS'].includes(x)&&!x.startsWith('Lv.'));
+    const details=mobs.length&&!book.atlas.sourceById.has(r.id)?`<details class="wxDrops"><summary>掉落怪物 · ${mobs.length} 种</summary>${esc(mobs.join('、'))}</details>`:'';
+    const plans=r.plans.map(p=>assistantPlan(book,p,prices)).join('');
+    const original=book.original.get(r.id);
+    const pack=original?`<details class="wxDrops" open><summary>道具包锻造资料${original.outcomes?' · 随机产出':''}</summary>${recipePanel(book,original,prices)}</details>`:'';
+    return `<div class="wxSource"><b>冒险助手 · ${esc(r.category)}</b><small>2026-12-26 采集</small></div>
+      ${basics?'<div class="wxInfo">'+esc(basics)+'</div>':''}${plans}${details}${pack}`;
+  }
+  function recipeQuotes(){
+    const prices=new Map();
+    for(const row of live){
+      if(!row.id||row.unit<=0)continue;
+      const q=prices.get(row.id)||{unit:row.unit,stock:0};
+      q.unit=Math.min(q.unit,row.unit);q.stock+=row.stock;
+      prices.set(row.id,q);
+    }
+    return prices;
+  }
+  function recipePanel(book,r,prices){
+    if(r.related)return linkPanel(book,r,prices);
+    const {items,byId}=book;
+    let total=r.fee,missing=0;
+    function material(id,quantity){
+      const item=items[id],quote=prices.get(id),optional=quantity==null;
+      const art=validIcon(item.icon)?icon({meta:{src:png(item.icon)}},'small'):'';
+      if(!optional){
+        if(quote)total+=quote.unit*quantity;
+        else missing++;
+      }
+      const info=quote?'最低单价 '+exact(quote.unit)+(quote.stock<quantity?' · 仅剩 '+exact(quote.stock):''):'本轮暂无报价';
+      const price=quote&&!optional?'<b>'+exact(quote.unit*quantity)+'</b>':'';
+      return `<div class="craftRow">
+        <button data-material="${esc(item.name)}" data-item-id="${id}" title="查市场 · ${id}">${art}
+          <span><strong>${esc(item.name)}</strong> ${optional?'<em>可选</em>':'<b>× '+exact(quantity)+'</b>'}<small>${info}</small></span>
+        </button>
+        <div>${price}<button data-material="${esc(item.name)}" data-item-id="${id}">查价 ›</button></div>
+        ${byId.has(id)?`<button class="craftLink" data-recipe="${id}">${byId.get(id).related&&!byId.get(id).plans.length?'看资料':'看配方'}</button>`:''}
+      </div>`;
+    }
+    const rows=r.materials.map(([id,n])=>material(id,n)).join('');
+    const weights=r.outcomes?.reduce((sum,row)=>sum+row[2],0);
+    const chances=weights?`<div class="craftChance"><strong>随机产出 · 每次获得其中一种</strong>${r.outcomes.map(([id,n,w])=>
+      `<span>${esc(items[id].name)} × ${n} <b>${exact(w*100/weights)}%</b></span>`).join('')}</div>`:'';
+    return `<section class="craftPanel">
+      <div class="craftTop"><h3>🔨 制作配方</h3><span>${esc(r.category)} · ${r.outcomes?'随机产出':'每次产出 × '+r.yield}</span></div>
+      <div class="craftReq">角色 Lv.${r.level} · 技能 Lv.${r.skill}${r.slots?' · '+r.slots+' 宝石槽':''} · 手续费 ${exact(r.fee)} 金币</div>
+      ${chances}${rows}${r.extra?material(r.extra):''}
+      <div class="craftTotal"><div><strong>${missing?'已知小计':'单次制作估价'} <b>${exact(total)}</b> 金币</strong>${missing?'<em>缺 '+missing+' 种材料报价</em>':''}</div>
+      <small>按本轮最低单价 × 用量，含手续费${r.extra?'，不含可选辅助剂':''}。整组购买或低价库存不足时，实际花费可能更高。</small></div>
+    </section>`;
+  }
+  function relatedRecipes(book,id){
+    function links(list,label){
+      if(!list?.length)return '';
+      const buttons=list.slice(0,4).map(r=>btn('recipe',r.id,esc(book.items[r.id].name)+' ›')).join('');
+      const more=list.length>4?btn('uses',id,'查看全部 '+list.length+' 件 ›'):'';
+      return `<div class="craftRelated"><b>${label}</b>${buttons}${more}</div>`;
+    }
+    const relevant=(book.guide.get(id)?.usedBy||[]).map(k=>book.guide.get(k)).filter(Boolean);
+    const linked=relevant.length?'<div class="usageLinks"><h3>关联成品</h3>'+relevant.map(r=>linkLabel(book,r)).join('')+'</div>':'';
+    const scroll=book.scrollById.get(id);
+    return mobOrigins(book,id)+(scroll?scrollSources(book,scroll):'')+boxSource(book.boxById.get(id))+linked+links(book.uses.get(id),'可用于制作')+links(book.outcomes.get(id),'也可能从这些配方获得');
+  }
+  async function attachRecipes(r){
+    const box=$('itemCraft');
+    if(!box||!r.id)return;
+    try{
+      const book=await recipeBook();
+      if(!box.isConnected)return;
+      book.quotes=recipeQuotes();
+      const card=book.atlas.cards[r.id],summary=$('mobCardSummary');
+      if(card&&summary){
+        summary.outerHTML='<details class="mobExtra"><summary>本地卡片库 · '+esc(card.name)+' · Lv.'+card.level+' · '+esc(card.tab)+' · '+card.maps.length+' 个地点</summary><p>'+card.maps.map(esc).join('、')+'</p></details>';
+      }
+      const recipe=book.byId.get(r.id);
+      const content=(recipe?recipePanel(book,recipe,book.quotes):'')+relatedRecipes(book,r.id);
+      box.hidden=!content;
+      box.innerHTML=content;
+    }catch{
+      // Keep the short recipe supplied by the market if the standalone index is offline.
+      if(box.isConnected&&box.hidden===false)box.insertAdjacentHTML('beforeend','<small>完整配方暂时不可用，显示行情中的简表。</small>');
+    }
+  }
+  let craftList=null;
+  async function openRecipes(query='',target=0,usedBy=0,guideOnly=false){
+    chart=null;historyView=null;activeGroup=null;
+    dialogFrame('🔨 道具与配方','','<div id="craftView">正在读取配方…</div>');
+    const root=$('craftView');
+    let book;
+    try{book=await recipeBook();}
+    catch{
+      if(root.isConnected){
+        root.textContent='配方加载失败，请检查网络。';
+        root.insertAdjacentHTML('beforeend','<button class="craftLink" id="retryCraft">重试</button>');
+        $('retryCraft').onclick=()=>openRecipes(query,target,usedBy,guideOnly);
+      }
+      return;
+    }
+    if(!root.isConnected||!dialog.open)return;
+    const {items,uses,byId}=book;
+    book.quotes=recipeQuotes();
+    if(tab==='recipes'&&target&&byId.has(target)){
+      root.replaceChildren();
+      craftList={root,book,scroll:0,stack:[],fromPage:true};
+      return showRecipe(target);
+    }
+    const recipes=[...book.links,...book.recipes.filter(r=>!book.guide.has(r.id))];
+    const categories=unique(recipes.map(r=>r.category));
+    root.innerHTML=`<div id="craftSearch"><input id="craftQ" type="search" maxlength="100" placeholder="搜道具、材料、NPC 或编号" aria-label="搜索成品、材料或编号">
+      <select id="craftType" aria-label="配方分类"><option value="">全部分类</option>${categories.map(c=>`<option>${esc(c)}</option>`).join('')}</select></div>
+      <div class="wxScope"><button id="guideOnly" aria-pressed="${guideOnly}">冒险助手 · ${book.links.length} 件</button><div id="craftCount" role="status"></div></div><div id="craftResults"></div><button id="craftMore">加载更多</button>`;
+    const q=$('craftQ'),type=$('craftType'),list=$('craftResults'),more=$('craftMore');
+    q.value=usedBy?items[usedBy].name:query;
+    const toggle=$('guideOnly');
+    toggle.onclick=()=>{
+      guideOnly=!guideOnly;usedBy=0;
+      toggle.setAttribute('aria-pressed',String(guideOnly));
+      if(guideOnly&&!book.links.some(r=>r.category===type.value))type.value='';
+      filter();
+    };
+    let matches=[],limit=0;
+    function append(){
+      const page=matches.slice(limit,limit+36);
+      list.insertAdjacentHTML('beforeend',page.map(r=>{
+        const item=items[r.id];
+        if(r.related)return linkLabel(book,r);
+        const summary=r.materials.map(([id,n])=>esc(items[id].name)+' × '+n).join('、');
+        return `<button data-recipe="${r.id}"><span><strong>${esc(item.name)}</strong> <small>${esc(r.category)} · ${r.id}${r.outcomes?' · 随机':''}</small></span><span>${summary}</span></button>`;
+      }).join(''));
+      limit+=page.length;more.hidden=limit>=matches.length;
+    }
+    function filter(){
+      const tokens=words(q.value);
+      matches=(usedBy?uses.get(usedBy)||[]:guideOnly?book.links:recipes).filter(r=>(!type.value||r.category===type.value)&&tokens.every(t=>r.search.includes(t)));
+      const score=r=>norm(r.name||items[r.id].name)===norm(q.value.trim())||norm(items[r.id].name)===norm(q.value.trim())||String(r.id)===q.value.trim()?2:tokens.every(t=>r.product.includes(t))?1:0;
+      if(tokens.length)matches.sort((a,b)=>score(b)-score(a));
+      const n=matches.filter(r=>r.related).length;
+      const counts=[n?n+' 件道具':'',matches.length>n?(matches.length-n)+' 条锻造配方':''].filter(Boolean);
+      if(!tokens.length&&!type.value&&!guideOnly&&!usedBy)counts.splice(0,counts.length,'原有 '+book.recipes.length+' 条锻造配方 · 相同编号合并展示');
+      $('craftCount').textContent=matches.length?(usedBy?'用该材料制作 · ':'')+counts.join(' · '):'没有匹配的道具或配方，试试更短的名称或切换分类。';
+      list.replaceChildren();limit=0;append();
+    }
+    q.oninput=()=>{usedBy=0;filter();};
+    type.onchange=()=>{
+      if(type.value&&!book.links.some(r=>r.category===type.value)){
+        guideOnly=false;toggle.setAttribute('aria-pressed','false');
+      }
+      filter();
+    };more.onclick=append;
+    filter();
+    craftList={root,book,scroll:0,stack:[]};
+    if(target&&byId.has(target))showRecipe(target);
+    else if(query){q.focus();q.select();}
+  }
+  function showRecipe(id){
+    if(!dialog.open||!craftList?.root.isConnected)return openRecipes(dialog.open?'':$('q').value.trim(),id);
+    const {book,root}=craftList,r=book.byId.get(id);
+    if(!r)return;
+    const previous=$('craftDetail');
+    if(previous){
+      craftList.stack.push(+previous.dataset.target);
+      previous.remove();
+    }else craftList.scroll=$('dialogBody').scrollTop;
+    root.hidden=true;
+    const name=r.name||book.items[id].name,prices=recipeQuotes(),quote=prices.get(id);
+    root.insertAdjacentHTML('afterend',`<section id="craftDetail" data-target="${id}">
+      <button class="craftLink" id="craftBack">‹ ${craftList.stack.length?"返回上个配方":"返回配方列表"}</button>
+      <div class="craftTop"><div class="usageName">${linkArt(book.items[id])}<div><h2>${esc(name)}</h2><small>${r.aliases?.length?'又称 '+esc(r.aliases[0])+' · ':''}物品编号 ${id}</small></div></div>
+      <button class="craftLink" data-material="${esc(book.items[id].name)}" data-item-id="${id}">${quote?'在售最低 '+money(quote.unit):'查市场行情'} ›</button></div>
+      ${recipePanel(book,r,prices)}${relatedRecipes(book,id)}</section>`);
+    $('dialogBody').scrollTop=0;
+    $('craftBack').onclick=()=>{
+      $('craftDetail').remove();
+      if(craftList.stack.length){
+        const scroll=craftList.scroll;
+        showRecipe(craftList.stack.pop());
+        craftList.scroll=scroll;
+        return;
+      }
+      if(craftList.fromPage){dialog.close();return;}
+      $('dialogTitle').textContent='🔨 道具与配方';
+      root.hidden=false;
+      $('dialogBody').scrollTop=craftList.scroll;
+      (el('[data-recipe="'+id+'"]',root)||$('craftQ')).focus({preventScroll:true});
+    };
+    $('dialogTitle').textContent=r.related&&!r.plans.length&&!book.original.has(id)?'冒险助手 · 道具资料':'制作配方';
+    $('craftBack').focus({preventScroll:true});
+  }
   function facts(r){
-    const m=r.meta,recipe=m.recipe,props=[];
+    const m=r.meta,recipe=r.id?m.recipe:null,props=[];
     const chip=(k,v)=>`<span>${k} <b>${esc(v)}</b></span>`;
     if(r.kind==='equip'){
       if(m.level!=null)props.push(chip('等级要求','Lv.'+m.level));
@@ -663,15 +1429,17 @@
     const parts=[];
     if(props.length)parts.push(`<div class="factTags">${props.join('')}</div>`);
     if(bounds.length)parts.push(`<div title="按图鉴基础值估算，实际属性请在游戏内核实">📐 <b>白板参考范围：</b>${esc(bounds.join(' · '))}</div>`);
-    if(m.card){const [name,level,type,maps]=m.card;parts.push(`<div>🃏 <b>怪物档案：</b>${esc(name)} · Lv.${esc(level)} · ${esc(type)}${maps?.length?' · '+esc(maps.join(' / ')):''}</div>`);}
+    if(m.card){const [name,level,type,maps]=m.card;parts.push(`<div id="mobCardSummary">🃏 <b>本地卡片库</b> ${esc(name)} · Lv.${esc(level)} · ${esc(type)}${maps?.length?' · '+esc(maps.join(' / ')):''}</div>`);}
     if(m.desc)parts.push(`<div class="desc">${esc(m.desc)}</div>`);
-    if(recipe?.materials?.length){
+    let fallback='';
+    if(r.id&&recipe?.materials?.length){
       const materials=recipe.materials.map(([n,count])=>btn('material',n,esc(n)+'×'+exact(count))).join('');
-      parts.push(`<div class="mats"><b>🔨 锻造材料${recipe.cost?'（手续费 '+money(recipe.cost)+'）':''}</b>${materials}${recipe.extra?btn('material',recipe.extra,'可选：'+esc(recipe.extra)):''}</div>`);
+      fallback=`<div class="mats"><b>🔨 锻造材料${recipe.cost?'（手续费 '+money(recipe.cost)+'）':''}</b>${materials}${recipe.extra?btn('material',recipe.extra,'可选：'+esc(recipe.extra)):''}</div>`;
     }
-    if(m.drops?.length)parts.push(`<div class="drops"><span>👾 图鉴掉落：</span>${m.drops.map(n=>tag(n,'drop')).join('')}</div>`);
+    if(m.drops?.length)parts.push(`<div class="drops"><span>👾 道具包掉落参考</span>${m.drops.map(n=>tag(n,'drop')).join('')}</div>`);
     if(!r.id&&r.meta.refId)parts.push('<small>存在同名道具，图标和说明仅供参考。</small>');
-    return parts.length?`<section class="facts">${parts.join('')}</section>`:'';
+    const factsHtml=parts.length?`<section class="facts">${parts.join('')}</section>`:'';
+    return factsHtml+`<div id="itemCraft" ${fallback?'':'hidden'}>${fallback}</div>`;
   }
   // Fetch earlier lots only when needed. The summary and live listings are usable offline.
   function unpackArchive(a,raw){
@@ -1008,6 +1776,7 @@
     const peer=fromDeal&&g.deal?.mode>=3?peerKey(r):'';
     dialogFrame(name,heading,`<div class="figures">${figures}</div>${facts(r)}${graphPanel(g,soldView||!g.count&&!!g.sold.length)}${lotTable(g,false,focus,peer)}${lotTable(g,true,focus)}
       <p class="footnote">${r.id?'物品编号 '+r.id+' · ':''}点击洞号复制位置，点击商人查看其他商品。${r.kind==='equip'?'属性以游戏内为准。':''}</p>`);
+    attachRecipes(r);
     startHistory(historyView);
   }
   function warning(){
@@ -1032,6 +1801,8 @@
   async function load(force=false,purge=false){
     if(loading&&!purge)return;
     if(purge){
+      recipeRequest=null;catalogue=null;catalogueLoad=null;
+      if(tab==='recipes')showCatalogue();
       loading?.abort();artRequest?.controller.abort();artRequest=null;loadedArt=null;pendingMarket=null;
       archiveRequest?.controller.abort();archiveRequest=null;archiveData=null;
       try{localStorage.removeItem(dataKey);localStorage.removeItem(artKey);localStorage.removeItem(historyKey);}catch{}
@@ -1062,7 +1833,7 @@
     adaptLayout();
     for(const mq of [tallScreen,shortScreen])mq.addEventListener('change',adaptLayout);
     const compact=matchMedia('(max-width: 480px), (min-width: 768px) and (max-width: 880px)'),hint=$('q').placeholder;
-    const updateHint=()=>{$('q').placeholder=compact.matches?'搜物品/商人/洞口，如 7洞 火腿':hint;};
+    const updateHint=()=>{$('q').placeholder=compact.matches?'搜物品、商人或洞口':hint;};
     updateHint();compact.addEventListener('change',updateHint);
     $('requirements').innerHTML=statFields.map((k,i)=>`<label class="condition">${statNames[k]} ≥ <input id="f${i}" type="number" min="0" data-stat="${k}" placeholder="0" aria-label="${k}下限" inputmode="numeric"></label>`).join('')+
       `<div class="condition"><select id="extra" aria-label="其他属性">${extraFields.map(k=>`<option value="${k}">${statNames[k]} ≥</option>`).join('')}</select><input id="extraMin" type="number" aria-label="其他属性下限" min="0" placeholder="0" inputmode="numeric"></div>
@@ -1160,7 +1931,36 @@
       el('#activeLots [data-peer].on')?.focus({preventScroll:true});return;
     }
     if('recent' in d)return lookup.has(d.recent)?details(d.recent):find(d.recent);
-    if('material' in d)return find(d.material);
+    if('monsters' in d)return openMonsters(d.monsters);
+    if('mob' in d)return openMonsters('',+d.mob);
+    if('scrollQuery' in d)return openScrolls(d.scrollQuery);
+    if('town' in d)return openBoxes(d.town);
+    if('boxQuery' in d)return openBoxes('',d.boxQuery);
+    if('guide' in d)return openRecipes($('q').value.trim(),0,0,true);
+    if('recipes' in d){clearRecipeFilters($('q').value.trim());return go('recipes');}
+    if('recipeGroup' in d){
+      recipeGroup=d.recipeGroup;filterRecipes();
+      const bar=$('recipeCategories');
+      if(node.offsetLeft<bar.scrollLeft||node.offsetLeft+node.offsetWidth>bar.scrollLeft+bar.clientWidth)bar.scrollLeft=node.offsetLeft-8;
+      return;
+    }
+    if('resetRecipes' in d){clearRecipeFilters();return filterRecipes();}
+    if('retryRecipes' in d)return showCatalogue();
+    if('uses' in d)return openRecipes('',0,+d.uses);
+    if('recipe' in d)return showRecipe(+d.recipe);
+    if('material' in d){
+      if(!market){
+        const tip=$('craftMarketMessage')||document.createElement('p');
+        tip.id='craftMarketMessage';tip.setAttribute('role','status');
+        tip.textContent='行情暂不可用，请稍后重试查价。';
+        node.closest('.craftRow,.craftTop,.craftPanel')?.after(tip);
+        return;
+      }
+      const id=+d.itemId;
+      const ambiguous=id&&[...currentBook.values()].some(v=>v.name===d.material&&v.refId!==id);
+      const precise=id&&groups.some(g=>g.name!==d.material&&norm(g.name).includes(norm(d.material)));
+      return find(ambiguous||precise?String(id):d.material);
+    }
     if('seller' in d)return find(d.seller,true);
     if('clearRecent' in d){recent=[];write(recentKey,recent);paintRecent();return;}
     if('all' in d)return go('summary',true);
@@ -1183,7 +1983,7 @@
   dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();});
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
-    chart=null;activeGroup=null;historyView=null;
+    chart=null;activeGroup=null;historyView=null;craftList=null;
     if(pendingMarket){
       const next=pendingMarket;pendingMarket=null;
       try{acceptMarket(next);}catch{failedLoad();}
@@ -1191,7 +1991,7 @@
   });
   document.addEventListener('keydown',e=>{
     if(e.target.matches('article[data-open]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();}
-    if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.matches('input,select,textarea')){e.preventDefault();$('q').focus();$('q').select();}
+    if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.matches('input,select,textarea')){e.preventDefault();const q=$(tab==='recipes'?'recipeQ':'q');q.focus();q.select();}
   });
   function checkFresh(){if(!dialog.open&&!document.hidden&&Date.now()-lastLoad>=300000)load();}
   window.addEventListener('popstate',restore);
