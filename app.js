@@ -15,6 +15,7 @@
   }
   const date=t=>new Date((t+28800)*1000).toISOString().replace('T',' ').slice(0,16);
   const shortTime=t=>date(t).slice(5);
+  const precise=t=>new Date((t+28800)*1000).toISOString().replace('T',' ').slice(0,19);
   const ranges=rooms=>{
     const groups=[];for(let i=0;i<rooms.length;i++){
       const first=rooms[i];while(rooms[i+1]===rooms[i]+1)i++;
@@ -42,7 +43,8 @@
   const extraFields=['防御力','魔法防御力','HP','MP','命中率','回避率','移动速度','跳跃力'];
   const btn=(key,value,label,active=false)=>`<button data-${key}="${esc(value)}" class="${active?'on':''}" aria-pressed="${active}">${label}</button>`;
   const saveKey='maplewatch:saved:v1',recentKey='maplewatch:recent:v2',heatKey='maplewatch:queries:v2',dataKey='maplewatch:market:v2';
-  const artKey='maplewatch:art:v1';
+  const artKey='maplewatch:art:v1',historyKey='maplewatch:history:v1';
+  let archiveData=null,archiveRequest=null,historyView=null;
   function rawCache(key){try{return localStorage.getItem(key);}catch{return null;}}
   function putCache(key,text){try{localStorage.setItem(key,text);}catch{ /* Quota or private browsing. The in-memory copy still works. */ }}
   function read(key,defaultValue){try{return JSON.parse(rawCache(key))??defaultValue;}catch{return defaultValue;}}
@@ -130,16 +132,16 @@
     const prices=rows.map(r=>r.unit);
     return [Math.min(...prices),median(prices),avg(prices),stock(rows),rows.length];
   }
-  function summarize(name,rows){
+  function summarize(name,rows,older=[]){
     const active=rows.filter(r=>!r.sold).sort(byPrice),sold=rows.filter(r=>r.sold).sort(byPrice);
-    const best=active[0]||sold[0],current=active.length?analyze(active):null;
+    const best=active[0]||sold[0]||older[0],current=active.length?analyze(active):null;
     const past=market.history.map(h=>({at:h.at,rooms:h.rooms,values:proper(h.prices,name)||null}));
     const prev=past.at(-1)?.values?.[0]||null;
     const reference=median(past.map(h=>h.values?.[1]).filter(n=>n>0));
     const unit=current?.[0]??null;
     const change=unit&&prev?(unit-prev)/prev*100:null;
     const history=[...past,{at:market.meta.at,rooms:market.meta.rooms,values:current}];
-    return {name,active,sold,best,current,unit,prev,change,history,reference,
+    return {name,active,sold,older,best,current,unit,prev,change,history,reference,
       count:active.length,stock:current?.[3]||0,med:current?.[1],mean:current?.[2],max:active.at(-1)?.unit,
       sellers:unique(active.map(r=>r.seller)).length,soldMedian:median(sold.map(r=>r.unit)),
       discount:reference&&unit?(1-unit/reference)*100:0,
@@ -186,6 +188,7 @@
   function parseData(raw){
     if(raw?.art!=null&&(typeof raw.art!=='string'||!/^[a-f0-9]{64}$/.test(raw.art)))throw Error('图标版本无效');
     if(raw?.schema!=='maplewatch/1'||raw.channel!==1||raw.columns?.join(' ')!=='name id category subtype room floor seller price size packs stock unit sold stats observed slot'||!raw.listings?.length||!raw.meta?.rooms?.length||!raw.meta.rooms.every(n=>Number.isInteger(n)&&n>=1&&n<=22)||!Array.isArray(raw.history)||!Number.isFinite(raw.meta.at))throw Error('无法识别数据格式');
+    if(raw.archive!=null&&(!/^[a-f0-9]{64}$/.test(raw.archive)||!Array.isArray(raw.missing)))throw Error('历史版本无效');
     const byName=new Map(),info=new Map();
     for(const [k,entry] of Object.entries(raw.book||{})){
       if(!/^[1-9]\d{0,9}$/.test(k)||typeof entry?.name!=='string')continue;
@@ -193,7 +196,7 @@
       if(!byName.has(e.name))byName.set(e.name,e);
       info.set(+k,e);
     }
-    const rows=raw.listings.map((values,index)=>{
+    function parseRow(values,index){
       const r=Object.fromEntries(raw.columns.map((key,i)=>[key,values[i]]));
       if(![r.name,r.category,r.seller,r.subtype].every(x=>typeof x==='string')||![r.id,r.unit,r.price,r.stock,r.size,r.packs,r.room,r.floor,r.slot,r.observed].every(Number.isFinite)||!r.stats||typeof r.stats!=='object')throw Error('明细不完整');
       r.index=index;r.meta=info.get(r.id)||byName.get(r.name)||{};
@@ -202,12 +205,21 @@
       const alias=[r.text.includes('攻击')?'物理攻击力 物攻':'',r.text.includes('魔攻')?'魔法攻击力 魔法力 魔力':'',r.stats['强化等级']>0?'强化':'',...Object.keys(r.stats).filter(k=>k!=='强化等级')];
       r.search=norm([r.name,r.label,r.seller,r.id||r.meta.refId||'',r.subtype,categories[r.kind],r.room+'洞',r.floor+'层',r.text,...alias,...(r.meta.jobs||[])].join(' '));
       return r;
-    });
-    return {rows,info};
+    }
+    const rows=raw.listings.map(parseRow),pastNames=new Map();
+    for(const [name,id,category,subtype,at] of raw.missing||[]){
+      const row=parseRow([name,id,category,subtype,0,0,'',0,0,0,0,0,0,{},at,0],-1);
+      if(!pastNames.has(name))pastNames.set(name,[]);
+      pastNames.get(name).push(row);
+    }
+    return {rows,info,pastNames};
+  }
+  async function verifyHash(text,hash){
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    if(Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')!==hash)throw Error('文件版本不符');
   }
   async function checkArt(text,hash){
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-    if(Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')!==hash)throw Error('图标版本不符');
+    await verifyHash(text,hash);
     const {images,refs}=JSON.parse(text);
     if(!Array.isArray(images)||!images.every(validIcon)||!refs||typeof refs!=='object')throw Error('图标数据不完整');
     const icons=new Map();
@@ -257,12 +269,15 @@
     finally{clearTimeout(timer);if(artRequest===request)artRequest=null;}
   }
   function install(raw,text,forceArt=false){
-    const {rows,info}=parseData(raw),byName=new Map();
+    const {rows,info,pastNames}=parseData(raw),byName=new Map();
+    if(archiveRequest&&archiveRequest.hash!==raw.archive){archiveRequest.controller.abort();archiveRequest=null;}
+    if(archiveData?.hash!==raw.archive)archiveData=null;
     if(artRequest&&artRequest.hash!==raw.art){artRequest.controller.abort();artRequest=null;}
     currentBook=info;market=raw;marketText=text;all=rows;live=rows.filter(r=>!r.sold);
     $('artWarning').hidden=true;
     for(const r of all){if(!byName.has(r.name))byName.set(r.name,[]);byName.get(r.name).push(r);}
     groups=Array.from(byName,([name,entries])=>summarize(name,entries));
+    for(const [name,older] of pastNames)if(!byName.has(name))groups.push(summarize(name,[],older));
     lookup=new Map(groups.map(g=>[g.name,g]));
     reconcileScrolls();
     changed={
@@ -428,9 +443,10 @@
     const values=g.history.slice(-12).map(p=>p.values?.[0]).filter(v=>Number.isFinite(v));
     if(values.length<2)return '<svg class="spark" viewBox="0 0 58 22" aria-hidden="true"><path d="M4 11H54" stroke="#cbd5e1" stroke-dasharray="4 3"/></svg>';
     const lo=Math.min(...values),hi=Math.max(...values);
-    const pts=values.map((v,i)=>[3+52*i/(values.length-1),lo===hi?11:19-15*(v-lo)/(hi-lo)]);
+    const points=g.history.slice(-12).map(p=>p.values?.[0]);
+    const pts=points.map((v,i)=>v==null?null:[3+52*i/(points.length-1),lo===hi?11:19-15*(v-lo)/(hi-lo)]);
     const color=values.at(-1)>values[0]?'#dc2626':values.at(-1)<values[0]?'#059669':'#0f766e';
-    return `<svg class="spark" viewBox="0 0 58 22" role="img" aria-label="近期最低价走势"><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/><circle cx="55" cy="${pts.at(-1)[1]}" r="2.4" fill="${color}"/></svg>`;
+    return `<svg class="spark" viewBox="0 0 58 22" role="img" aria-label="近期最低价走势"><path d="${pts.map((p,i)=>p?(pts[i-1]?'L':'M')+p.join(' '):'').join(' ')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>${pts.map((p,i)=>p&&(i===points.length-1||!pts[i-1]&&!pts[i+1])?`<circle cx="${p[0]}" cy="${p[1]}" r="2.4" fill="${color}"/>`:'').join('')}</svg>`;
   }
   function insight(g){
     const sold=g.sold.length;
@@ -453,7 +469,7 @@
       ${gear?`<div class="attrs">✨ ${esc(best.text)}${lots.length>1?' · 共'+lots.length+'件':''}</div><div class="qualities">${quality(best)}</div>`:''}
     </div><div class="cost"><b title="${exact(best.unit)} 金币">${money(best.unit)}</b><small>${sub}</small></div></div>
     <div class="middle"><span class="spot">🧭 ${where(best)}</span>${spark(g)}</div>
-    <div class="tail"><span title="${esc(brief)}">${esc(brief)}</span><strong>走势 &amp; 比价 ›</strong></div></article>`;
+    <div class="tail"><span title="${esc(brief)}">${esc(brief)}</span><strong>历史价格与比价 ›</strong></div></article>`;
   }
   function rowLine(r){
     return `<article tabindex="0" role="button" class="box line" data-open="${esc(r.name)}" data-slot="${r.slot}" data-idx="${r.index}">${icon(r,'small')}
@@ -468,7 +484,7 @@
     const label=sold?tag(soldShops(g)+' 家已售空','gold'):deal?tag('低于'+basis+'参考价 '+percent(g.discount),'green')+(g.record?tag('📉 破历史低'):''):delta(g);
     const desc=sold?`售空标价区间：${money(r.unit)} ~ ${money(g.sold.at(-1).unit)}（中位 ${money(g.soldMedian)}）`:deal?
       `${basis}参考价 ${money(g.reference)} · ${g.sellers} 位可比摊主 · ${g.mode>=3?'同攻':''}库存 ${exact(g.stock)}`:`上期最低 ${money(g.prev)} → 当前 ${money(g.unit)} · 总库存 ${exact(g.stock)}`;
-    return `<article class="box line" role="button" tabindex="0" data-open="${esc(g.name)}" ${deal?'data-deal data-idx="'+r.index+'"':''}>${icon(r,'small')}
+    return `<article class="box line" role="button" tabindex="0" data-open="${esc(g.name)}" ${sold?"data-sold-history":""} ${deal?'data-deal data-idx="'+r.index+'"':''}>${icon(r,'small')}
       <div class="flexFill"><div class="rowTitle"><b>${esc(r.label)}</b>${label}</div><div class="spot">${sold?'参考摊位：':'🧭 '}${where(r)}</div><small>${desc}</small></div>
       <div class="cost ${sold?'soldPrice':''}"><b>${money(sold?g.soldMedian:g.unit)}</b><small>${sold?'售空中位价':deal?exact(g.unit)+' 金币':'原 '+money(g.prev)}</small></div></article>`;
   }
@@ -480,9 +496,7 @@
     if(!shown.length){
       list.className='';
       const title=savedOnly&&!saved.size?'还没有收藏，打开物品详情可点击星标收藏':tab==='movers'?'当前筛选下暂无该类异动记录':'没有匹配的在售商品';
-      const absent=savedOnly?[...saved].filter(n=>!lookup.get(n)?.count):[];
-      const emptySales=tab==='summary'&&$('q').value.trim()?groups.filter(g=>!g.count&&g.sold.some(predicate(gearFilters()))).map(g=>g.name):[];
-      list.innerHTML=`<section class="box empty"><b>${title}</b>${unique([...absent,...emptySales]).map(n=>`<div>${esc(n)}　${lookup.has(n)?btn('open',n,'查看售空记录'):'本轮未见'}${saved.has(n)?btn('forget',n,'取消收藏'):''}</div>`).join('')}<button data-all>查看全部行情</button></section>`;
+      list.innerHTML=`<section class="box empty"><b>${title}</b><button data-all>查看全部行情</button></section>`;
     }else{
       const filter=gearFilters();
       const cards=shown.slice(append?list.childElementCount:0,limit).map(r=>tab==='summary'?itemCard(r,filter):tab==='listings'?rowLine(r):movement(r)).join('');
@@ -490,6 +504,19 @@
     }
     $('more').hidden=limit>=shown.length;
     $('more').textContent=`加载更多（剩余 ${Math.max(0,shown.length-limit)} ${tab==='listings'?'条':'种'}）`;
+  }
+  function pastMatches(accepts){
+    const section=$('pastMatches');
+    section.hidden=true;section.replaceChildren();
+    if(tab!=='summary'||!($('q').value.trim()||savedOnly))return;
+    const missing=groups.filter(g=>!g.count&&[...g.sold,...g.older].some(accepts));
+    const absent=savedOnly&&!$('q').value.trim()?[...saved].filter(n=>!lookup.has(n)):[];
+    if(!missing.length&&!absent.length)return;
+    section.innerHTML=`<h3>本轮未在售 · 历史查价</h3>`+missing.map(g=>{
+      const row=g.best,seen=Math.max(...[...g.sold,...g.older].map(r=>r.observed));
+      return `<div><button data-open="${esc(g.name)}" ${g.sold.length?'data-sold-history':''}>${icon(row,'small')}<span>${esc(row.label)}<small>${g.sold.length?'本轮售空':'本轮未见'} · 最近看到 ${shortTime(seen)}</small></span><b>查历史 ›</b></button>${savedOnly?btn('forget',g.name,'取消收藏'):''}</div>`;
+    }).join('')+absent.map(n=>`<div>${esc(n)} · 近几轮未见${btn('forget',n,'取消收藏')}</div>`).join('');
+    section.hidden=false;
   }
   function render(reset=true){
     if(reset)limit=60;
@@ -530,7 +557,7 @@
     showingHighlights=tab==='summary'&&!scoped&&getSort()==='popular';
     if(showingHighlights)spotlight();
     showHighlights();
-    paint();
+    paint();pastMatches(accepts);
   }
   function clearGear(close=false){
     for(const input of els('input,select',$('gear'))){
@@ -584,6 +611,10 @@
       <p>${m.skipped.length?'灰色洞号本轮未进入，无法判断有无商品。':'本轮已进入全部洞口。'}</p>
       <h3>如何对比价格</h3><p>所有价格以冒险币为单位。每组标价除以每组件数得到单价，统计中每条挂单权重相同。物品名称相同的装备可能有不同的属性。售空记录不参与在售行情统计。</p>
       <p>涨跌榜比较近两轮最低单价。两轮覆盖的洞口不同时，最低价也可能变化。售空只说明采集时已无库存，挂价无法证明实际成交价。</p>
+      <h3>历史售价与历史成交参考</h3>
+      <p>保留最近 48 轮完整采集，包括当前轮。每轮每格在售标价各算一条，持续在售的商品在每轮都会记录。均价按单价取算术平均，不按库存加权。图表按采集轮次排列，明细显示摊位的实际采集时间，均为北京时间。</p>
+      <p>成交参考只收录明确标记“售空”的格子，按首次观察的轮次计入。按摊主、洞层、物品、组价和组量匹配，优先同格，移位后按相同条件逐条合并。上轮同格在售、本轮售空时可筛选“在售转售空”。缺少摊主的记录仅展示，无法可靠去重。遗漏、下架和跳洞均不算售空。同价重挂可能被合并。</p>
+      <p>首次看到售空的时间不代表实际交易时间，售空标价也无法确认实付金额或成交件数。图表空白表示当轮无相应样本。</p>
       <h3>精选捡漏怎么算</h3><p>每位摊主只取最低单价。剔除低于本轮中位价四分之一或高于四倍的极端挂价。低于参考价十分之一的商品不进捡漏榜，仍可在普通行情和涨跌榜中查看。</p>
       <p>普通商品有三位以上可比摊主时，比较本轮摊主中位价与历史各轮中位价的中位数，取较低者。便宜至少 18% 才入选。摊主较少时，要求低于历史参考价至少 20%，仅有一轮历史还要创出新低。仅两条挂单且中位价超过最低价两倍的历史样本不参与。</p>
       <p>白板武器只比较同编号、未强化且卷数完整的装备。法杖按相同魔攻比，其他武器按相同攻击力比。至少需要三位摊主，最低价比其余摊主的中位价便宜至少 20% 才入选。请查看各件装备的其他属性再决定。</p>
@@ -592,7 +623,9 @@
       <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞</p>`).join('')}</section>`);
   }
   function changelog(){
-    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>2026 年 12 月 26 日 · 横屏与竖屏排版</h3>
+    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>2026 年 12 月 26 日 · 历史查价</h3>
+      <p>点击物品切换历史售价和历史成交参考。可按时间、摊主和装备属性筛选，展开明细核对组价、单价与位置。本轮没在售的商品也能搜到历史。成交参考按售空标价去重，无法确认实际成交金额。</p>
+      <h3>横屏与竖屏排版</h3>
       <p>筛选栏可切换卡片、单列和竖屏适应。自动模式根据窗口方向和宽度调整。用单列逐行比价，用竖屏查看紧凑的双列或单列。点击“热搜与精选捡漏”可展开推荐。浏览器会记住排版选择。</p>
       <h3>图标与捡漏榜</h3>
       <p>优先加载价格与首屏图标，剩余图片在后台补齐。白底金枫叶卷轴可用“必成”或“耳环必成”搜索。白板武器支持同攻比价，精选捡漏按摊主去重并剔除极端标价。</p>
@@ -604,9 +637,9 @@
       <button data-about>查看采集范围与计算方式 ›</button></section>`);
   }
   function clearCache(){
-    const amount=[dataKey,artKey].reduce((n,k)=>n+new Blob([rawCache(k)||'']).size,0);
+    const amount=[dataKey,artKey,historyKey].reduce((n,k)=>n+new Blob([rawCache(k)||'']).size,0);
     const size=amount?'约 '+(amount/1048576).toFixed(1)+' MB ':'';
-    dialogFrame('🧹 清理缓存','',`<section class="explain"><p>清除当前浏览器中${size}行情与图标缓存并重新加载。保留收藏和最近查看，不影响已发布的市场数据。</p><div class="actions"><button data-close>取消</button><button class="on" data-purge>清理并刷新</button></div></section>`);
+    dialogFrame('🧹 清理缓存','',`<section class="explain"><p>清除当前浏览器中${size}行情、历史与图标缓存并重新加载。保留收藏和最近查看，不影响已发布的市场数据。</p><div class="actions"><button data-close>取消</button><button class="on" data-purge>清理并刷新</button></div></section>`);
   }
   function facts(r){
     const m=r.meta,recipe=m.recipe,props=[];
@@ -640,35 +673,262 @@
     if(!r.id&&r.meta.refId)parts.push('<small>存在同名道具，图标和说明仅供参考。</small>');
     return parts.length?`<section class="facts">${parts.join('')}</section>`:'';
   }
-  const seriesNames=['最低价','中位价','均价','总库存'];
-  const seriesColors=['#0f766e','#d97706','#6366f1','#3b82f6'];
-  function graphPanel(g){
-    chart={g,enabled:[true,true,false,true],index:g.history.length-1};
-    return `<section class="detailBlock chartBlock"><div class="chartTop"><h3>📈 近期价格与库存走势（点击/滑动查看各时段）</h3>
-      <div class="legend">${seriesNames.map((name,i)=>btn('series',i,'<i></i>'+name,chart.enabled[i])).join('')}</div></div>
+  // Fetch earlier lots only when needed. The summary and live listings are usable offline.
+  function unpackArchive(a,raw){
+    if(a.at!==raw.meta.at||a.rounds.length!==raw.history.length||!Array.isArray(a.pool)||!Array.isArray(a.links))throw Error('明细版本不符');
+    const refs=new Map(),names=new Map();
+    for(const [round,index,prev,slot] of a.links){
+      if(!(round>prev&&prev>=0&&round<=a.rounds.length))throw Error('明细顺序有误');
+      refs.set(round+'/'+index,prev+'/'+slot);
+    }
+    const rounds=a.rounds.map(([start,at,points],n)=>{
+      if(at!==raw.history[n].at||!Number.isSafeInteger(start)||start>at)throw Error('采集轮次不符');
+      return points.map(([key,packs,offset])=>{
+        const v=a.pool[key];
+        if(!Array.isArray(v)||v.length!==13||offset<0||start+offset>at)throw Error('历史明细损坏');
+        return [...v.slice(0,9),packs,packs*v[8],...v.slice(9,12),start+offset,v[12]];
+      });
+    });
+    // Only cache earlier rounds. A price correction can replace current rows without changing history.json.
+    rounds.forEach((rows,i)=>rows.forEach((r,j)=>{
+      if(!names.has(r[0]))names.set(r[0],[]);
+      names.get(r[0]).push([i,j,r]);
+    }));
+    return {hash:raw.archive,names,refs};
+  }
+  function loadArchive(force=false){
+    const raw=market,hash=raw.archive;
+    if(archiveData?.hash===hash&&!force)return Promise.resolve(archiveData);
+    if(archiveRequest?.hash===hash&&!force)return archiveRequest.promise;
+    archiveRequest?.controller.abort();
+    const request=archiveRequest={hash,controller:new AbortController()};
+    const fetchCopy=async text=>{
+      await verifyHash(text,hash);
+      if(archiveRequest!==request||market.archive!==hash)throw Error('版本已更换');
+      return archiveData=unpackArchive(JSON.parse(text),raw);
+    };
+    request.promise=(async()=>{
+      const t=setTimeout(()=>request.controller.abort(),35000);
+      try{
+        const cache=!force&&rawCache(historyKey);
+        if(cache&&cache.startsWith(hash+'\n')){
+          try{return await fetchCopy(cache.slice(65));}catch{ /* Replace damaged cache. */ }
+        }
+        const response=await fetch('./data/history.json?v='+hash,{cache:force?'reload':'default',credentials:'omit',signal:request.controller.signal});
+        if(!response.ok)throw Error('无法取得历史明细');
+        const text=await response.text(),result=await fetchCopy(text);
+        putCache(historyKey,hash+'\n'+text);
+        return result;
+      }finally{
+        clearTimeout(t);
+        if(archiveRequest===request)archiveRequest=null;
+      }
+    })();
+    return request.promise;
+  }
+  function collectSamples(g,archive){
+    const asks=[],sold=[],uncertain=[],index=new Map();
+    const latest=[...g.active,...g.sold].map(r=>[market.history.length,r.index,market.listings[r.index]]);
+    for(const [round,i,values] of [...(archive.names.get(g.name)||[]),...latest]){
+      const row=Object.fromEntries(market.columns.map((k,j)=>[k,values[j]]));
+      row.round=round;
+      row.meta=currentBook.get(row.id)||g.best.meta;
+      row.text=gearText(row);
+      const key=round+'/'+i,ref=archive.refs.get(key),prior=index.get(ref);
+      if(ref&&!prior)throw Error('找不到对应记录');
+      if(!row.sold){
+        asks.push(row);index.set(key,row);continue;
+      }
+      if(!row.seller||row.seller==='摊主待核对'){uncertain.push(row);continue;}
+      if(prior?.sold){
+        // A later sighting extends the first record, even across a skipped room.
+        prior.repeats.push(row);
+        index.set(key,prior);continue;
+      }
+      row.before=prior;
+      row.repeats=[];
+      sold.push(row);index.set(key,row);
+    }
+    return {asks,sold,uncertain};
+  }
+  const seriesNames=['最低价','中位价','均价','总库存','最高价'];
+  const seriesColors=['#0f766e','#d97706','#6366f1','#3b82f6','#dc5066'];
+  function graphPanel(g,sold){
+    historyView={g,mode:sold?'sold':'ask',days:0,seller:'',variant:'',gear:'',onlyChanges:false,limit:20,
+      samples:null,error:false,enabled:[true,true,false,true,false],selected:null,opened:false};
+    return '<section class="detailBlock chartBlock" id="historyPanel" aria-label="价格历史"></section>';
+  }
+  async function startHistory(view,force=false){
+    if(!market.archive){view.legacy=true;return renderHistory(view);}
+    view.error=false;
+    if(!archiveData||force)renderHistory(view);
+    try{
+      const a=await loadArchive(force);
+      if(view!==historyView||!dialog.open)return;
+      view.samples=collectSamples(view.g,a);
+      if(view.g.older.length&&!view.samples.asks.length&&view.samples.sold.length&&!view.touched)view.mode='sold';
+    }catch{
+      if(view!==historyView||!dialog.open)return;
+      view.error=true;
+    }
+    renderHistory(view);
+  }
+  const itemStat=r=>r.text||(r.before?.text||'');
+  function gearMatch(r){
+    const stats=Object.keys(r.stats).length?r.stats:r.before?.stats||{};
+    if(!Object.keys(stats).length)return '属性未知';
+    const key=powerStat(r);
+    return [stats['强化等级']!=null?'+'+stats['强化等级']:'强化未知',
+      stats[key]!=null?statNames[key]+stats[key]:'',
+      stats['可升级次数']!=null?'剩'+stats['可升级次数']+'次':''].filter(Boolean).join(' · ');
+  }
+  function sampleFilters(view){
+    const {g,samples,days,mode,onlyChanges}=view,isSold=mode==='sold';
+    const start=days?market.meta.at-days*86400:0;
+    const byTime=r=>r.observed>=start;
+    const pool=[...samples.asks,...samples.sold];
+    const choices=(key,title,items,label=x=>x)=>{
+      if(items.length<=1)return '';
+      return `<select data-history-filter="${key}" aria-label="${title}"><option value="">${title}</option>${items.map(v=>`<option value="${esc(v)}" ${view[key]===v?'selected':''}>${esc(label(v))}</option>`).join('')}</select>`;
+    };
+    const sellers=unique(pool.map(r=>r.seller).filter(Boolean)).sort((a,b)=>a.localeCompare(b,'zh-CN'));
+    const ids=unique(pool.map(r=>String(r.id)));
+    const equipment=g.best.kind==='equip';
+    const gear=equipment?unique(pool.map(gearMatch)).sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})):[];
+    const accepts=r=>byTime(r)&&(!view.seller||r.seller===view.seller)&&(!view.variant||String(r.id)===view.variant)&&(!view.gear||gearMatch(r)===view.gear);
+    const asks=samples.asks.filter(accepts),sold=samples.sold.filter(accepts),flips=sold.filter(r=>r.before);
+    const rows=(isSold?(onlyChanges?flips:sold):asks).sort((a,b)=>b.observed-a.observed||byPrice(a,b));
+    const uncertain=isSold&&!onlyChanges?samples.uncertain.filter(accepts):[];
+    const filters=`<div class="timeTools"><div role="group" aria-label="按最近采集时间筛选">${[[0,'全部'],[1,'24小时'],[7,'7天'],[30,'30天']].map(([k,v])=>btn('days',k,v,days===k)).join('')}</div>
+      ${choices('seller','全部摊主',sellers)}${choices('variant','全部编号',ids,v=>v==='0'?'编号待核对':'编号 '+v)}${choices('gear','强化与属性',gear)}
+      ${isSold?btn('transitions',1,'仅在售转售空 ('+flips.length+')',onlyChanges):''}
+      ${days||view.variant||view.seller||view.gear||isSold&&onlyChanges?'<button data-reset-history>重置</button>':''}</div>`;
+    const points=g.history.flatMap((p,i)=>{
+      if(p.at<start)return [];
+      const matches=rows.filter(r=>r.round===i);
+      const values=matches.length?analyze(matches):null;
+      if(values){
+        if(isSold)values[3]=matches.length;
+        values.push(Math.max(...matches.map(r=>r.unit)));
+      }
+      return [{...p,values,round:i}];
+    });
+    return {points,rows,uncertain,filters,counts:[asks.length,sold.length],flips:flips.length};
+  }
+  function sampleLine(r,sold,uncertain=false){
+    const status=uncertain?tag('摊主待核对'):sold?(r.before?tag('在售转售空','green'):tag('首次见售空','gold')):'';
+    const seen=r.repeats||[];
+    const trail=seen.length?`<details class="trail"><summary>另见 ${seen.length} 轮 · 最近 ${shortTime(seen.at(-1).observed)}</summary>${seen.map(v=>`<small>${precise(v.observed)} · 第 ${v.slot} 格${v.slot!==r.slot?'（格子变化，可能重复）':''}</small>`).join('')}</details>`:'';
+    const previous=r.before?`<small class="before">上次在售 ${precise(r.before.observed)} · 剩 ${exact(r.before.stock)} 件</small>`:'';
+    const attr=r.category==='equip'?`<small class="historicalGear">${r.text?'采集属性':r.before?.text?'上次在售时的属性（仅参考）':'属性未读到'}${itemStat(r)?' · '+esc(itemStat(r)):''}</small>`:'';
+    return `<li class="pastRow" data-observed="${r.observed}">
+      <div class="pastTime"><time>${precise(r.observed)}</time>${status}${previous}${trail}</div>
+      <div class="pastPlace"><b>${esc(r.seller||'待核对')}</b><small>${r.room}洞 ${r.floor}层 · 第${r.slot}格</small><small>${r.id?'编号 '+r.id:'同名编号待核对'}</small></div>
+      <div class="pastPrice"><strong>${exact(r.unit)} <em>/ 个</em></strong><small>${exact(r.price)} / 组 · ${exact(r.size)} 个</small>${sold?'':`<small>库存 ${exact(r.stock)} 件 · ${exact(r.packs)} 组</small>`}</div>${attr}</li>`;
+  }
+  function recordRows(view){
+    const {rows,mode,limit}=view;
+    return rows.slice(0,limit).map(r=>sampleLine(r,mode==='sold')).join('')+
+      (limit<rows.length?`<li><button class="moreHistory" data-more-history>再看 ${Math.min(20,rows.length-limit)} 条 · 剩 ${rows.length-limit} 条</button></li>`:'');
+  }
+  function summaryRow(rows){
+    const prices=rows.map(r=>r.unit);
+    const vals=[Math.min(...prices),median(prices),avg(prices),Math.max(...prices)];
+    return `<div class="rangeFigures">${['最低单价','中位单价','平均单价','最高单价'].map((title,i)=>`<div><small>${title}</small><strong>${exact(vals[i])}</strong></div>`).join('')}</div>`;
+  }
+  function historyPlot(points,sold,enabled,index,full){
+    chart={points,sold,enabled,index};
+    const names=seriesNames.slice(0,full?5:4);
+    if(sold)names[3]='参考条数';
+    const coverage=unique(points.map(h=>String(h.rooms))).length>1;
+    const columns=full?[0,1,2,5,3]:[0,1,2,3];
+    return `<div class="chartTop"><h3>${sold?'售空标价走势':'售价与库存走势'}</h3>
+      <div class="legend">${names.map((name,i)=>btn('series',i,'<i></i>'+name,enabled[i])).join('')}</div></div>
       <div id="reading" aria-live="polite"></div>
-      <div id="plot" role="slider" tabindex="0" aria-label="选择采集轮次" aria-valuemin="1" aria-valuemax="${g.history.length}"></div>
-      <details class="history"><summary>${g.history.length} 轮采集记录和洞号${unique(g.history.map(h=>String(h.rooms))).length>1?' · 覆盖范围有变化':''}</summary>
-      <div class="wide"><table><thead><tr><th>时间 / 洞号</th><th>最低</th><th>中位</th><th>均价</th><th>库存</th></tr></thead><tbody>
-      ${g.history.slice().reverse().map(p=>`<tr><td>${shortTime(p.at)}<small>${esc(ranges(p.rooms))} 洞</small></td>${seriesNames.map((_,i)=>`<td>${exact(p.values?.[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></section>`;
+      <div id="plot" role="slider" tabindex="0" aria-label="选择采集轮次" aria-valuemin="1" aria-valuemax="${points.length}"></div>
+      <details class="history"><summary>${points.length} 轮采集记录和洞号${coverage?' · 覆盖范围有变化':''}</summary>
+      <div class="wide"><table><thead><tr><th>轮次结束 / 洞号</th><th>最低</th><th>中位</th><th>均价</th>${full?'<th>最高</th>':''}<th>${sold?'参考条数':'库存'}</th>${!sold?'<th>挂单数</th>':''}</tr></thead><tbody>
+      ${points.slice().reverse().map(p=>`<tr><td>${date(p.at)}<small>${esc(ranges(p.rooms))} 洞</small></td>${columns.map(i=>`<td>${exact(p.values?.[i])}</td>`).join('')}${!sold?'<td>'+exact(p.values?.[4])+'</td>':''}</tr>`).join('')}</tbody></table></div></details>`;
+  }
+  function renderHistory(view,focus=''){
+    const box=$('historyPanel');if(!box||!dialog.open||view!==historyView)return;
+    const {g,mode,samples,enabled}=view,sold=mode==='sold';
+    const result=samples?sampleFilters(view):null;
+    const tabs=`<div class="historyTabs" role="group" aria-label="历史价格类型">${[['ask','历史售价'],['sold','历史成交参考']].map(([k,v],i)=>btn('history-mode',k,v+(result?' <span>'+exact(result.counts[i])+'</span>':''),mode===k)).join('')}</div>`;
+    const caption=sold?'按首次看到的售空标价去重。实付金额、成交件数和交易时间无法确认。':'按每轮每格的在售单价统计，含本轮。同一挂单每轮各记一次。';
+    let html=tabs+`<p class="basis">${caption}</p>`;
+    box.dataset.mode=mode;chart=null;
+    if(!result){
+      const status=view.legacy?'这份缓存只有每轮在售汇总，请刷新行情查看完整明细。':view.error?'历史明细未能加载。当前行情仍可查看。<button data-history-retry>重试</button>':'正在加载历史明细…';
+      html+=`<div role="status" class="historyState">${status}</div>`;
+      if(!sold&&g.history.some(h=>h.values))html+=historyPlot(g.history,false,enabled,g.history.length-1,false);
+    }else{
+      const {points,rows,uncertain,filters,flips}=result;
+      view.rows=rows;
+      const present=points.filter(p=>p.values),count=present.length;
+      const repeats=rows.reduce((n,r)=>n+(r.repeats?.length||0),0);
+      const idHint=rows.some(r=>!r.id)?'同名编号待核对':unique(rows.map(r=>r.id)).length>1?'含不同编号':'';
+      html+=filters;
+      if(rows.length){
+        const note=sold?` · ${flips} 条在售转售空 · 合并 ${repeats} 次重复观察`:` · ${unique(rows.map(r=>r.seller).filter(v=>v&&v!=='摊主待核对')).length} 位摊主`;
+        const first=shortTime(rows.at(-1).observed),last=shortTime(rows[0].observed);
+        const when=first+(first!==last?' 至 '+last:'');
+        html+=`<div class="sampleMeta"><b>${exact(rows.length)} 条${sold?'参考':'挂单'} · ${count} 轮${note}</b>
+          <span>${idHint?tag(idHint,'gold'):''}${count<2?tag('仅一轮有样本，趋势待观察'):''}</span></div>
+          ${summaryRow(rows)}<div class="dates">${sold?'首次见售空':'在售采集'} · ${when}（北京时间）</div>`;
+        const selected=points.findIndex(p=>p.at===view.selected);
+        html+=historyPlot(points,sold,enabled,selected<0?points.lastIndexOf(present.at(-1)):selected,true);
+        html+=`<details id="records" ${view.opened?'open':''}><summary>逐摊明细 · ${exact(rows.length)} 条<span>${sold?'首次见售空时间':'采集时间'} ↓</span></summary>
+          <ul id="historyRows">${recordRows(view)}</ul></details>`;
+      }else{
+        const empty=sold?(view.onlyChanges?'没有上轮同格在售、本轮售空的记录':'暂未观察到相符的售空记录'):'暂未观察到相符的在售挂单';
+        html+=`<div class="historyState" role="status">${empty}<small>${sold?'下架、跳洞或本轮未见均不计入售空。':'试试切换时间范围或查看历史成交参考。'}</small></div>`;
+      }
+      if(uncertain.length)html+=`<details class="uncertain"><summary>摊主待核对 · ${uncertain.length} 条未计入统计</summary><ul>${uncertain.map(r=>sampleLine(r,true,true)).join('')}</ul></details>`;
+    }
+    const top=box.getBoundingClientRect().top;
+    box.innerHTML=html;
+    box.dataset.state=result?'ready':view.error?'error':view.legacy?'legacy':'loading';
+    if($('records'))$('records').ontoggle=e=>{if(e.target.isConnected)view.opened=e.target.open;};
+    if(focus)el(focus,box)?.focus({preventScroll:true});
+    draw();
+    if(focus&&top<$('dialogBody').getBoundingClientRect().top)$('dialogBody').scrollBy(0,box.getBoundingClientRect().top-$('dialogBody').getBoundingClientRect().top-6);
+  }
+  function updateHistory(changes,focus){
+    const view=historyView;
+    if(!view)return;
+    Object.assign(view,{touched:true,selected:null,limit:20},changes);
+    renderHistory(view,focus);
   }
   function chartReading(idx){
-    const {g,x}=chart;
-    const i=chart.index=Math.max(0,Math.min(idx,g.history.length-1)),p=g.history[i],v=p.values;
+    const {points,sold,x}=chart;
+    const i=chart.index=Math.max(0,Math.min(idx,points.length-1)),p=points[i],v=p.values;
     const label=shortTime(p.at);
-    $('reading').innerHTML=`<span>🕒 <b>${label}</b></span>`+(v?`<span>最低 <b>${money(v[0])}</b> (${exact(v[0])})</span><span>中位 <b>${money(v[1])}</b></span><span>均价 <b>${money(v[2])}</b></span><span>${v[4]?'挂单 <b>'+exact(v[4])+'</b> 条 · ':''}库存 <b>${exact(v[3])}</b> 件</span>`:'<span>该轮未见在售记录</span>');
-    $('plot').setAttribute('aria-valuenow',i+1);$('plot').setAttribute('aria-valuetext',label+' '+(v?'最低价 '+exact(v[0]):'未见在售'));
+    if(historyView.samples||document.activeElement===$('plot'))historyView.selected=p.at;
+    const blank=sold?'该轮未见新的售空参考':'该轮未见在售记录';
+    const n=v?(sold?`参考 <b>${exact(v[3])}</b> 条`:`${v[4]?'挂单 <b>'+exact(v[4])+'</b> 条 · ':''}库存 <b>${exact(v[3])}</b> 件`):'';
+    $('reading').innerHTML=`<span>🕒 <b>${label}</b></span>`+(v?`<span>最低 <b>${exact(v[0])}</b></span><span>中位 <b>${exact(v[1])}</b></span><span>均价 <b>${exact(v[2])}</b></span>${v[5]!=null?'<span>最高 <b>'+exact(v[5])+'</b></span>':''}<span>${n}</span>`:'<span>'+blank+'</span>');
+    $('plot').setAttribute('aria-valuenow',i+1);$('plot').setAttribute('aria-valuetext',label+' '+(v?'最低价 '+exact(v[0]):blank));
     const cursor=$('cursor');cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));
     els('[data-point]',$('plot')).forEach(node=>{node.setAttribute('r',Number(node.dataset.point)===i?4.6:3.6);});
   }
+  function axisLabel(v,span){
+    if(span>0&&v>0&&span/v<.02){
+      if(v>=1e8)return +(v/1e8).toFixed(4)+'亿';
+      if(v>=1e4)return +(v/1e4).toFixed(3)+'万';
+      return String(+v.toFixed(3));
+    }
+    if(v>0&&v<10)return String(+v.toFixed(3));
+    return money(v);
+  }
   function draw(){
     const plot=$('plot');if(!plot||!chart||!dialog.open)return;
-    const {g,enabled}=chart,points=g.history,n=points.length;
-    const w=Math.max(220,plot.clientWidth),h=w<500?145:246;
-    const left=w<430?55:68,right=w-(enabled[3]?w<430?45:54:16),base=h-30,top=20;
-    const prices=points.flatMap(p=>p.values?p.values.slice(0,3).filter((_,k)=>enabled[k]):[]);
+    const {points,enabled,sold}=chart,n=points.length;
+    const w=Math.max(220,plot.clientWidth),h=w<500?145:200;
+    const left=w<430?63:79,right=w-(enabled[3]?w<430?55:64:42),base=h-30,top=20;
+    const prices=points.flatMap(p=>p.values?[0,1,2,5].filter(k=>enabled[k===5?4:k]&&p.values[k]!=null).map(k=>p.values[k]):[]);
     const min=prices.length?Math.min(...prices):0,max=prices.length?Math.max(...prices):1;
-    const pad=max===min?Math.max(1,max*.1):(max-min)*.13,lo=Math.max(0,min-pad),hi=max+pad;
+    const pad=max===min?Math.max(.0001,max*.1):(max-min)*.13,lo=Math.max(0,min-pad),hi=max+pad;
     const qty=Math.max(1,Math.ceil(Math.max(...points.map(p=>p.values?.[3]||0))*1.4));
     const x=chart.x=i=>n===1?(left+right)/2:left+(right-left)*i/(n-1);
     const y=v=>base-(v-lo)*(base-top)/(hi-lo);
@@ -677,21 +937,22 @@
     for(let j=0;j<4;j++){
       const yy=top+j*(base-top)/3;
       svg+=`<path d="M${left} ${yy}H${right}" class="gridline"/>`;
-      if(prices.length)svg+=txt(left-7,yy+4,money(hi-j*(hi-lo)/3),'end');
+      if(prices.length)svg+=txt(left-7,yy+4,axisLabel(hi-j*(hi-lo)/3,hi-lo),'end');
     }
     if(enabled[3]){
-      svg+=txt(right+5,top+4,money(qty)+'件','start','stockAxis')+txt(right+5,base+4,'0','start','stockAxis');
+      svg+=txt(right+5,top+4,money(qty)+(sold?'条':'件'),'start','stockAxis')+txt(right+5,base+4,'0','start','stockAxis');
       const bw=Math.min(18,(right-left)/Math.max(1,n)*.6);
       for(const [i,p] of points.entries())if(p.values){
         const height=(base-top)*p.values[3]/qty;
         svg+=`<rect class="column" x="${x(i)-bw/2}" y="${base-height}" width="${bw}" height="${height}" rx="3"/>`;
       }
     }
-    for(const k of [2,1,0])if(enabled[k]){
+    for(const k of [4,2,1,0])if(enabled[k]){
+      const field=k===4?5:k;
       let path='',markers='';
       points.forEach((p,i)=>{
-        if(!p.values)return;
-        const xx=x(i),yy=y(p.values[k]);
+        if(p.values?.[field]==null)return;
+        const xx=x(i),yy=y(p.values[field]);
         path+=`${i&&points[i-1].values?'L':'M'}${xx} ${yy} `;
         markers+=`<circle data-point="${i}" stroke="${seriesColors[k]}" fill="white" stroke-width="2.2" cx="${xx}" cy="${yy}" r="3.6"/>`;
       });
@@ -729,7 +990,7 @@
     const selected=new Set(matching);
     const narrowed=!sold&&rows.some(r=>selected.has(r))&&rows.some(r=>!selected.has(r));
     if(narrowed)rows.sort((a,b)=>Number(selected.has(b))-Number(selected.has(a)));
-    const label=sold?`🏷️ 近期已售空标价参考（${rows.length} 条）`:`🏪 当前在售摊位（共 ${rows.length} 条，${narrowed?'匹配的挂单优先，':''}${ranked?'按'+sortLabels[getSort()]+'排序':'按单价从低到高'}）`;
+    const label=sold?`🏷️ 本轮售空标价（${rows.length} 条）`:`🏪 当前在售摊位（共 ${rows.length} 条，${narrowed?'匹配的挂单优先，':''}${ranked?'按'+sortLabels[getSort()]+'排序':'按单价从低到高'}）`;
     return `<section class="detailBlock" ${sold?'':'id="activeLots" data-focus="'+(focus?.index??'')+'"'}><h3>${label}</h3>${!sold&&eq?peerFilters(g.active,peer):''}<div class="wide"><table class="sellers ${eq?'equipLots':''}"><thead><tr><th>位置</th><th>商人</th><th>${sold?'售空标价':'单价'}</th>${sold?'':'<th>剩余</th>'}<th>${sold?'说明':'装备属性 / 说明'}</th></tr></thead><tbody>
       ${rows.map(r=>`<tr class="${focus===r?'marked':''}"><td><button data-copy="${r.index}" title="点击复制摊位位置">${r.room}洞 ${r.floor}层</button></td>
       <td><button class="seller" data-seller="${esc(r.seller)}" title="查看该商人的在售商品">${esc(r.seller||'待核对')}</button><small>第 ${r.slot} 格 · ${date(r.observed).slice(-5)}</small></td>
@@ -737,17 +998,17 @@
       <td>${r.text?`<span class="attrs">✨ ${esc(r.text)}</span> ${quality(r)}`:esc(packaging(r))}${narrowed&&selected.has(r)?tag('符合筛选','green'):''}</td></tr>`).join('')}
       </tbody></table></div></section>`;
   }
-  function details(name,focus,fromDeal=false){
+  function details(name,focus,fromDeal=false,soldView=false){
     const g=lookup.get(name);if(!g)return;
     const r=focus||g.best;remember(name);activeGroup=g;
-    const chips=tag(categories[r.kind])+delta(g)+(r.meta.level!=null?tag('Lv.'+r.meta.level,'orange'):'');
-    const heading=`${icon(r,'large')}<div class="flexFill"><h2 id="dialogTitle">${esc(r.label)}</h2><div class="titleInfo">${chips}<span>${g.count?'最便宜：'+where(g.best):'本轮已售空'}</span></div></div>
+    const chips=tag(categories[r.kind])+(g.count?delta(g):'')+(r.meta.level!=null?tag('Lv.'+r.meta.level,'orange'):'');
+    const heading=`${icon(r,'large')}<div class="flexFill"><h2 id="dialogTitle">${esc(r.label)}</h2><div class="titleInfo">${chips}<span>${g.count?'最便宜：'+where(g.best):g.sold.length?'本轮仅见售空':'本轮未见 · 仅供历史查价'}</span></div></div>
       <button id="star" aria-label="收藏当前商品" aria-pressed="${saved.has(name)}" title="${saved.has(name)?'取消收藏':'收藏物品'}">${saved.has(name)?'★':'☆'}</button>`;
     const figures=['当前最低','当前中位','当前均价','在售总库存'].map((k,i)=>`<div><small>${k}</small><b title="${exact(g.current?.[i]??(i===3?0:null))}">${i===3?exact(g.stock)+'件':money(g.current?.[i])}</b></div>`).join('');
     const peer=fromDeal&&g.deal?.mode>=3?peerKey(r):'';
-    dialogFrame(name,heading,`<div class="figures">${figures}</div>${facts(r)}${graphPanel(g)}${lotTable(g,false,focus,peer)}${lotTable(g,true,focus)}
+    dialogFrame(name,heading,`<div class="figures">${figures}</div>${facts(r)}${graphPanel(g,soldView||!g.count&&!!g.sold.length)}${lotTable(g,false,focus,peer)}${lotTable(g,true,focus)}
       <p class="footnote">${r.id?'物品编号 '+r.id+' · ':''}点击洞号复制位置，点击商人查看其他商品。${r.kind==='equip'?'属性以游戏内为准。':''}</p>`);
-    draw();
+    startHistory(historyView);
   }
   function warning(){
     const age=Date.now()/1000-market.meta.at;
@@ -772,7 +1033,8 @@
     if(loading&&!purge)return;
     if(purge){
       loading?.abort();artRequest?.controller.abort();artRequest=null;loadedArt=null;pendingMarket=null;
-      try{localStorage.removeItem(dataKey);localStorage.removeItem(artKey);}catch{}
+      archiveRequest?.controller.abort();archiveRequest=null;archiveData=null;
+      try{localStorage.removeItem(dataKey);localStorage.removeItem(artKey);localStorage.removeItem(historyKey);}catch{}
     }
     const controller=loading=new AbortController();$('refresh').disabled=true;
     if(!market&&!force){
@@ -867,6 +1129,10 @@
       const motion=dot.animate([{transform:`translate(${x}vw,-40px)`,opacity:1},{transform:`translate(${x-10+20*Math.random()}vw,96vh) rotate(360deg)`,opacity:0}],{duration:2400+Math.random()*1800,delay:Math.random()*1200});motion.onfinish=()=>dot.remove();
     }
   };
+  dialog.addEventListener('change',e=>{
+    const field=e.target.dataset.historyFilter;
+    if(['seller','gear','variant'].includes(field))updateHistory({[field]:e.target.value},'[data-history-filter="'+field+'"]');
+  });
   document.addEventListener('click',async e=>{
     const node=e.target.closest('button,[data-open]');if(!node)return;
     const d=node.dataset;
@@ -875,7 +1141,19 @@
     if('rank' in d){rank=d.rank;return render();}
     if('quick' in d)return quick(d.quick);
     if('find' in d)return find(d.find);
-    if('open' in d)return details(d.open,d.idx!=null?all[Number(d.idx)]:null,'deal' in d);
+    if('open' in d)return details(d.open,d.idx!=null?all[Number(d.idx)]:null,'deal' in d,'soldHistory' in d);
+    if('historyMode' in d)return updateHistory({mode:d.historyMode},'[data-history-mode].on');
+    if('days' in d)return updateHistory({days:+d.days},'[data-days].on');
+    if('transitions' in d)return updateHistory({onlyChanges:!historyView.onlyChanges},'[data-transitions]');
+    if('resetHistory' in d)return updateHistory({days:0,seller:'',variant:'',gear:'',onlyChanges:false},'[data-days].on');
+    if('historyRetry' in d)return startHistory(historyView,true);
+    if('moreHistory' in d){
+      const view=historyView,old=view.limit;
+      view.limit+=20;$('historyRows').innerHTML=recordRows(view);
+      const anchor=$('historyRows').children[old];
+      if(anchor){anchor.tabIndex=-1;anchor.focus({preventScroll:true});}
+      return;
+    }
     if('peer' in d&&activeGroup){
       const panel=$('activeLots'),index=panel.dataset.focus;
       panel.outerHTML=lotTable(activeGroup,false,index===''?null:all[+index],d.peer);
@@ -905,7 +1183,7 @@
   dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();});
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
-    chart=null;activeGroup=null;
+    chart=null;activeGroup=null;historyView=null;
     if(pendingMarket){
       const next=pendingMarket;pendingMarket=null;
       try{acceptMarket(next);}catch{failedLoad();}
