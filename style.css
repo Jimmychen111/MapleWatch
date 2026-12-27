@@ -951,3 +951,49 @@ html[data-page=recipes] #main>:not(#recipePage,#notice){display:none!important}
  .marketHint,#saveFilter span:first-child,#refresh span{display:none}
 }
 @media(prefers-reduced-motion:reduce){#refresh:disabled span{animation:none}}
+
+/* Active visitors */
+.headButtons #online{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:32px;padding:5px 12px;background:#093e41;border:1px solid #64d9b487;color:#e1fff6;font-weight:600;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#online::before,#onlineSummary::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#64f0b5;box-shadow:0 0 0 3px #67e8b624}
+#online::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:2px}
+#online.unavailable::before{background:#f8ca80}
+#online:focus-visible{outline:2px solid white;outline-offset:2px}
+#online:hover{background:#115851;border-color:#7aefc6}
+#dialog:has(#onlineView){max-width:min(100%,530px);margin-inline:auto}
+#onlineSummary{font-size:21px;color:#135d54;display:flex;align-items:center;gap:9px}
+#onlineSummary::before{background:#059669;box-shadow:0 0 0 4px #dff8f0;margin-left:4px}
+#onlineBreakdown{margin-top:3px}
+#onlineTable{border-collapse:collapse;width:100%;margin-top:14px;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
+#onlineTable th,#onlineTable td{text-align:left;padding:12px 9px;border-bottom:var(--border)}
+#onlineTable th{background:#f2f6fb;color:#536881;font-size:13px;font-weight:500}
+#onlineTable tr>*:first-child{width:38%;font-weight:600}
+#onlineTable tr>*:last-child{text-align:right;width:32%}
+#onlineRows td:nth-child(2){font-size:13px;color:#4b6381}
+#onlineTable .isMe{background:#f0fbf7}
+#onlineTable small{display:inline-block;vertical-align:middle;color:#106858;font-size:11px;background:#cff4e9;border-radius:5px;line-height:17px;padding:0 5px;margin-left:5px}
+#onlineTable .elapsed{color:#195793;font-weight:600}
+#onlinePager,#onlineNotice,.onlineHelp{margin-top:14px}
+.onlineHelp{font-size:12px;color:#5b6e83;line-height:1.7}
+#onlineNotice{color:#995424}
+@media(max-width:900px){
+ .headTools:has(#online:not([hidden])) .headButtons{gap:5px}
+ .headTools:has(#online:not([hidden])) #festive{width:auto}
+ .headTools:has(#online:not([hidden])) #festive small{display:none}
+ .headButtons #online{padding-inline:9px;font-size:12px}
+}
+@media(max-width:820px) and (min-width:768px),(max-width:410px),(max-height:500px) and (max-width:920px){
+ .headTools:has(#online:not([hidden])) #festive .wishLabel{display:none}
+ .headTools:has(#online:not([hidden])) #festive{padding:2px 5px}
+ .headTools:has(#online:not([hidden])) .headButtons button{padding-inline:6px;font-size:12px}
+}
+@media(max-width:410px){
+ #onlineTable th,#onlineTable td{padding:10px 4px;font-size:12px}
+ #onlineTable tr>*:first-child{width:36%}
+ #onlineRows td:nth-child(2){font-size:12px}
+ .headTools:has(#online:not([hidden])) .headButtons{flex-wrap:nowrap}
+}
+@media(max-width:355px){
+ .headTools:has(#online:not([hidden])) .headButtons button{padding-inline:5px;font-size:11px}
+ #online::after{display:none}
+ #onlineTable th{font-size:11px}
+}

@@ -628,7 +628,7 @@
       data=await res.json();
     }catch{throw Error('连接失败，请检查网络后重试');}
     if(!res.ok){
-      if(res.status===401&&session===token){resetAccount('');if(dialog.open)dialog.close();}
+      if(res.status===401&&session===token){resetAccount('');if(dialog.open&&(route!=='online'||$('profile')||$('boardView')))dialog.close();}
       throw Error(data.error||'服务暂时不可用');
     }
     return data;
@@ -649,7 +649,9 @@
     saved=new Set(remoteItems.map(item=>aliasesForStars.get(item)||item));paintStars();
   }
   function resetAccount(token,store=true){
+    const changed=session!==token;
     ++revision;session=token;member='';remoteItems=[];writing=false;
+    if(changed)syncOnline();
     if(store)write(sessionKey,session);
     saved=session?new Set():guest;paintStars();
   }
@@ -758,6 +760,113 @@
     }
     fetchPosts();
   }
+  let syncOnline=()=>{};
+  function setupOnline(){
+    // Keep local previews and offline fixtures out of the public visitor count.
+    if(location.origin!=='https://jimmychen111.github.io'&&new URL(apiRoot).hostname!==location.hostname)return;
+    const button=$('online'),label=$('onlineLabel'),key='maplewatch:visit:v1';
+    const freshId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    let lastVisit=null,refreshTimer,ticker,busy=false,queued=false,page=1;
+    function visitor(){
+      const previous=read(key,lastVisit),now=Date.now();
+      const id=previous&&/^[a-f0-9]{32}$/.test(previous.id)&&Math.abs(now-previous.at)<120000?previous.id:freshId();
+      lastVisit={id,at:now};write(key,lastVisit);
+      return id;
+    }
+    const opened=()=>dialog.open&&$('onlineView');
+    const duration=seconds=>[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+    function showCount(total){
+      label.textContent=total==null?'在线 · 重试':total+' 人在线';
+      button.classList.toggle('unavailable',total==null);
+      button.setAttribute('aria-label',total==null?'在线人数未更新，点此重试':'当前在线 '+total+' 人，查看在线用户');
+    }
+    function paint(data){
+      clearInterval(ticker);
+      $('onlineSummary').textContent=data.total+' 人在线';
+      $('onlineBreakdown').textContent='已登录 '+data.members+' 人 · 游客 '+data.guests+' 人';
+      $('onlineNotice').hidden=true;
+      $('onlineTable').hidden=false;
+      $('onlineRows').innerHTML=data.users.map(person=>`<tr class="${person.self?'isMe':''}">
+        <td><span>${esc(person.nickname)}</span>${person.self?'<small>我</small>':''}</td>
+        <td>${esc(person.id)}</td><td class="elapsed">${duration(person.seconds)}</td></tr>`).join('');
+      const elapsed=els('#onlineRows .elapsed'),received=performance.now();
+      ticker=setInterval(()=>{
+        if(!opened()){clearInterval(ticker);return;}
+        const add=Math.floor((performance.now()-received)/1000);
+        elapsed.forEach((node,i)=>node.textContent=duration(data.users[i].seconds+add));
+      },1000);
+      $('onlinePager').hidden=data.pages===1;
+      $('onlinePage').textContent=data.page+' / '+data.pages;
+      $('onlineBack').disabled=data.page<=1;
+      $('onlineNext').disabled=data.page>=data.pages;
+    }
+    function failed(){
+      clearInterval(ticker);showCount(null);
+      if(!opened())return;
+      $('onlineRows').replaceChildren();
+      $('onlineTable').hidden=$('onlinePager').hidden=true;
+      $('onlineSummary').textContent='在线人数暂不可用';
+      $('onlineBreakdown').textContent='';
+      $('onlineNotice').hidden=false;
+      $('onlineNotice').textContent='连接中断，点击刷新重试。';
+    }
+    async function refresh(){
+      clearTimeout(refreshTimer);
+      if(document.hidden)return;
+      if(busy){queued=true;return;}
+      busy=true;
+      const token=session,view=opened(),index=page;
+      if(view)$('onlineReload').disabled=true;
+      try{
+        const result=await request('online',{visitor:visitor(),details:!!view,page:index},token);
+        if(token!==session||index!==page)return;
+        showCount(result.total);
+        if(view&&view===opened()){
+          if(index>result.pages){page=result.pages;queued=true;return;}
+          paint(result);
+        }
+      }catch{
+        if(token===session)failed();
+      }finally{
+        busy=false;
+        if(opened())$('onlineReload').disabled=false;
+        const delay=queued?0:opened()?20000:50000;
+        queued=false;
+        if(!document.hidden)refreshTimer=setTimeout(refresh,delay);
+      }
+    }
+    button.onclick=()=>{
+      page=1;
+      dialogFrame('在线用户','',`<section id="onlineView" class="socialBox">
+        <div class="socialRow"><div><strong id="onlineSummary">正在读取…</strong><small id="onlineBreakdown"></small></div>
+          <button id="onlineReload">刷新</button></div>
+        <p id="onlineNotice" role="status" hidden></p>
+        <table id="onlineTable" hidden aria-label="当前在线用户">
+          <thead><tr><th>昵称</th><th>公开 ID</th><th>本次在线时长</th></tr></thead>
+          <tbody id="onlineRows"></tbody>
+        </table>
+        <div class="socialRow" id="onlinePager" hidden><button id="onlineBack">上一页</button><small id="onlinePage"></small><button id="onlineNext">下一页</button></div>
+        <p class="onlineHelp">统计最近 2 分钟访问本站的用户。同一账号只计一次，游客使用临时 ID。时长从本次进入网站算起。</p>
+      </section>`);
+      $('onlineReload').onclick=refresh;
+      $('onlineBack').onclick=()=>{if(!busy&&page>1){page--;refresh();}};
+      $('onlineNext').onclick=()=>{if(!busy){page++;refresh();}};
+      refresh();
+    };
+    dialog.addEventListener('close',()=>{
+      if(dialog.open)return;
+      clearInterval(ticker);
+      if($('onlineView'))$('dialogBody').replaceChildren();
+    });
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){clearTimeout(refreshTimer);clearInterval(ticker);}
+      else refresh();
+    });
+    window.addEventListener('online',refresh);
+    window.addEventListener('offline',failed);
+    window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
+    button.hidden=false;syncOnline=refresh;refresh();
+  }
   function setupCommunity(){
     if(!apiRoot){
       $('board').onclick=()=>dialogFrame('💬 留言板','','<section class="socialBox"><h3>留言板暂未开放</h3><p>开放后，大家可以在这里分享行情、交流配方。登录后即可发表留言。</p></section>');
@@ -782,6 +891,7 @@
     });
     window.addEventListener('focus',()=>{if(!dialog.open)syncProfile();});
     if(session){resetAccount(session,false);syncProfile();}
+    setupOnline();
     setInterval(()=>{if(session&&savedOnly&&!document.hidden&&!dialog.open)syncProfile();},60000);
   }
   function dialogFrame(title,head,body){
@@ -812,7 +922,7 @@
       <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞</p>`).join('')}</section>`);
   }
   function changelog(){
-    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>独立配方页</h3><p>点导航栏的“配方”查看全部可制作的物品。选择“只搜材料”可反查用途。按职业、制作方式筛选，点开成品核对材料、用量和报价。</p><h3>冒险助手 · 道具资料</h3><p>新增飞镖、子弹、箭矢弩矢等八类道具。可查询制作地点、材料用量和本轮报价，点击材料名查看用途，点击查价查看摊位。</p><p>在搜索框旁点“道具”查看冒险助手资料。点开商品能查看制作要求和材料用途。宝石合成按道具包中的权重显示随机产出概率。</p><h3>2026 年 12 月 26 日 · 历史查价</h3>
+    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>在线用户</h3><p>点击页头的在线人数，可查看公开 ID、昵称与本次在线时长。同一账号多端登录只计一次。</p><h3>独立配方页</h3><p>点导航栏的“配方”查看全部可制作的物品。选择“只搜材料”可反查用途。按职业、制作方式筛选，点开成品核对材料、用量和报价。</p><h3>冒险助手 · 道具资料</h3><p>新增飞镖、子弹、箭矢弩矢等八类道具。可查询制作地点、材料用量和本轮报价，点击材料名查看用途，点击查价查看摊位。</p><p>在搜索框旁点“道具”查看冒险助手资料。点开商品能查看制作要求和材料用途。宝石合成按道具包中的权重显示随机产出概率。</p><h3>2026 年 12 月 26 日 · 历史查价</h3>
       <p>点击物品切换历史售价和历史成交参考。可按时间、摊主和装备属性筛选，展开明细核对组价、单价与位置。本轮没在售的商品也能搜到历史。成交参考按售空标价去重，无法确认实际成交金额。</p>
       <h3>横屏与竖屏排版</h3>
       <p>筛选栏可切换卡片、单列和竖屏适应。自动模式根据窗口方向和宽度调整。用单列逐行比价，用竖屏查看紧凑的双列或单列。点击“热搜与精选捡漏”可展开推荐。浏览器会记住排版选择。</p>
