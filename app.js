@@ -645,7 +645,7 @@
   }
   let remoteItems=[];
   function acceptProfile(data){
-    member=data.name;remoteItems=data.items;
+    member=data.nickname;remoteItems=data.items;
     saved=new Set(remoteItems.map(item=>aliasesForStars.get(item)||item));paintStars();
   }
   function resetAccount(token,store=true){
@@ -728,7 +728,7 @@
           cursor=post.id;
           const box=document.createElement('section');
           box.className='post';
-          box.innerHTML=`<div class="socialRow"><b>${esc(post.name)}</b><time>${esc(new Date(post.created).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}))}</time>${post.name===member?'<button>删除</button>':''}</div><p></p>`;
+          box.innerHTML=`<div class="socialRow"><b>${esc(post.nickname)}</b><time>${esc(new Date(post.created).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}))}</time>${post.nickname===member?'<button>删除</button>':''}</div><p></p>`;
           box.querySelector('p').textContent=post.body;
           const drop=box.querySelector('button');
           if(drop)drop.onclick=async()=>{
@@ -766,7 +766,12 @@
     $('account').hidden=false;
     $('board').onclick=showBoard;$('account').onclick=()=>showAccount();
     window.addEventListener('message',e=>{
-      if(!dialog.open||e.origin!==apiRoot||e.source!==$('signIn')?.contentWindow||e.data?.type!=='maple-login')return;
+      if(!dialog.open||e.origin!==apiRoot||!$('signIn')||e.source!==$('signIn').contentWindow)return;
+      if(e.data?.type==='maple-auth-mode'){
+        $('signIn').classList.toggle('registering',e.data.register===true);
+        return;
+      }
+      if(e.data?.type!=='maple-login')return;
       resetAccount(e.data.token);acceptProfile(e.data);
       if(returnBoard)showBoard();else showAccount();
     });
