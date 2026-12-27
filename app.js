@@ -50,7 +50,7 @@
   function read(key,defaultValue){try{return JSON.parse(rawCache(key))??defaultValue;}catch{return defaultValue;}}
   function write(key,v){try{localStorage.setItem(key,JSON.stringify(v));return true;}catch{return false;}}
   function list(key){const a=read(key,[]);return Array.isArray(a)?a.filter(x=>typeof x==='string'&&x.length<=100):[];}
-  const saved=new Set(list(saveKey));let recent=list(recentKey).slice(0,10),heat=new Map();
+  let saved=new Set(list(saveKey));let recent=list(recentKey).slice(0,10),heat=new Map();
   for(const pair of readPairs())heat.set(pair[0],pair[1]);
   function readPairs(){const a=read(heatKey,[]);return Array.isArray(a)?a.filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&Number.isSafeInteger(v[1])):[];}
   let market,all=[],live=[],groups=[],lookup=new Map(),changed={},shown=[],matching=[],activeGroup=null;
@@ -179,11 +179,13 @@
     }
     let changed=false;
     for(const [old,name] of aliases){
-      if(saved.delete(old)){saved.add(name);changed=true;}
+      aliasesForStars.set(old,name);
+      if(guest.delete(old)){guest.add(name);changed=true;}
+      if(saved!==guest&&saved.delete(old))saved.add(name);
       if(heat.has(old)){heat.set(name,(heat.get(name)||0)+heat.get(old));heat.delete(old);changed=true;}
       if(recent.includes(old)){recent=unique(recent.map(n=>n===old?name:n));changed=true;}
     }
-    if(changed){write(saveKey,[...saved]);write(heatKey,[...heat]);write(recentKey,recent);}
+    if(changed){write(saveKey,[...guest]);write(heatKey,[...heat]);write(recentKey,recent);}
   }
   function parseData(raw){
     if(raw?.art!=null&&(typeof raw.art!=='string'||!/^[a-f0-9]{64}$/.test(raw.art)))throw Error('图标版本无效');
@@ -600,12 +602,182 @@
     if(k==='scroll')category='scroll';else{category='equip';$('sort').value=k;$('gear').hidden=narrowTools.matches;}
     go('summary');
   }
-  function setSaved(name){
-    if(saved.has(name))saved.delete(name);else saved.add(name);
-    const ok=write(saveKey,[...saved]);
-    if($('star')){const active=saved.has(name);$('star').textContent=active?'★':'☆';$('star').setAttribute('aria-pressed',String(active));$('star').title=active?'取消收藏':'收藏物品';}
+  const apiRoot=document.querySelector('meta[name="community"]')?.content;
+  const sessionKey='maplewatch:session:v1';
+  const guest=saved;
+  let session=apiRoot?read(sessionKey,''):'',member='',revision=0,writing=false,returnBoard=false;
+  const aliasesForStars=new Map();
+  function alertUser(message){
+    if(!dialog.open)return note(message);
+    let out=$('socialStatus');
+    if(!out){
+      out=document.createElement('div');out.id='socialStatus';out.setAttribute('role','status');
+      $('dialogBody').prepend(out);
+    }
+    out.textContent=message;
+    $('dialogBody').scrollTop=0;
+  }
+  async function request(route,body,token=session){
+    const headers={};
+    if(body&&token)headers.Authorization='Bearer '+token;
+    if(body)headers['Content-Type']='application/json';
+    let res,data;
+    try{
+      res=await fetch(apiRoot+'/api/'+route,{method:body?'POST':'GET',headers,credentials:'omit',cache:'no-store',
+        body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000)});
+      data=await res.json();
+    }catch{throw Error('连接失败，请检查网络后重试');}
+    if(!res.ok){
+      if(res.status===401&&session===token){resetAccount('');if(dialog.open)dialog.close();}
+      throw Error(data.error||'服务暂时不可用');
+    }
+    return data;
+  }
+  function paintStars(){
+    $('account').textContent=member?'👤 '+member:session?'账号 · 重试':'登录 / 注册';
+    const star=$('star');
+    if(star&&activeGroup){
+      const active=saved.has(activeGroup.name);
+      star.textContent=active?'★':'☆';star.setAttribute('aria-pressed',String(active));
+      star.title=active?'取消收藏':'收藏物品';star.disabled=writing;
+    }
     savedLabel();if(savedOnly)render(false);
-    if(!ok)note('当前浏览器仅支持本次访问期间收藏');
+  }
+  let remoteItems=[];
+  function acceptProfile(data){
+    member=data.name;remoteItems=data.items;
+    saved=new Set(remoteItems.map(item=>aliasesForStars.get(item)||item));paintStars();
+  }
+  function resetAccount(token,store=true){
+    ++revision;session=token;member='';remoteItems=[];writing=false;
+    if(store)write(sessionKey,session);
+    saved=session?new Set():guest;paintStars();
+  }
+  async function syncProfile(){
+    if(!session||writing)return;
+    const current=++revision;
+    try{
+      const data=await request('me',{});
+      if(current===revision){acceptProfile(data);if($('socialStatus')&&$('profile'))$('socialStatus').remove();}
+    }catch(e){if(current===revision||!session)alertUser(e.message);return false;}
+    return true;
+  }
+  async function changeStars(items,remove=false){
+    if(writing)return;
+    if(!member){alertUser('请先点账号重试，恢复登录后再收藏');return;}
+    const current=++revision;writing=true;paintStars();
+    try{
+      const data=await request('stars',{items,remove});
+      if(current!==revision)return;
+      acceptProfile(data);
+      if(dialog.open&&$('profile'))showAccount(returnBoard);
+      if($('socialStatus'))$('socialStatus').remove();
+    }catch(e){if(current===revision||!session)alertUser(e.message);}
+    finally{if(current===revision){writing=false;paintStars();}}
+  }
+  function setSaved(name){
+    if(session){
+      const remove=saved.has(name);
+      return changeStars(remove?remoteItems.filter(x=>(aliasesForStars.get(x)||x)===name):[name],remove);
+    }
+    if(saved.has(name))saved.delete(name);else saved.add(name);
+    if(!write(saveKey,[...guest]))alertUser('当前浏览器仅支持本次访问期间收藏');
+    paintStars();
+  }
+  function showAccount(back=false){
+    returnBoard=back;
+    if(!session){
+      dialogFrame('枫叶集市账号','',`<iframe id="signIn" title="登录或注册" src="${esc(apiRoot)}/login"></iframe>
+        <button class="socialLink" id="reloadLogin">无法加载？重新连接</button>`);
+      $('reloadLogin').onclick=()=>showAccount(back);
+      return;
+    }
+    const extra=[...guest].filter(n=>!saved.has(n)).slice(0,500);
+    dialogFrame('我的账号','',`<section class="socialBox" id="profile">
+      <h3>${esc(member)||'暂时无法同步'}</h3>
+      <p>${member?'已同步 '+saved.size+' 件收藏。登录同一账号即可在其他设备查看。':'请检查网络，重新连接账号服务。'}</p>
+      ${member&&extra.length?`<button class="primary" id="mergeStars">导入本机另外 ${extra.length} 件收藏</button><p>导入后仍保留本机游客收藏。</p>`:''}
+      <div class="socialRow"><button id="syncStars">重新同步</button><button id="logout">退出登录</button></div>
+    </section>`);
+    if($('mergeStars'))$('mergeStars').onclick=()=>changeStars(extra);
+    $('syncStars').onclick=async()=>{const node=$('profile');if(await syncProfile()&&dialog.open&&node===$('profile'))showAccount(back);};
+    $('logout').onclick=async()=>{
+      const old=session;resetAccount('');dialog.close();
+      try{await request('logout',{},old);note('已退出，当前显示本机收藏');}
+      catch{note('已从本机退出，未能确认服务器会话注销');}
+    };
+  }
+  function showBoard(){
+    dialogFrame('💬 留言板','',`<section class="socialBox" id="boardView">
+      ${member?`<form id="compose"><textarea id="postText" maxlength="300" required placeholder="分享行情、交流配方，或留下建议…" aria-label="留言内容"></textarea>
+      <div class="socialRow"><small>${esc(member)} · 公开留言 · <span id="chars">0</span>/300</small><button class="primary" id="sendPost">发布留言</button></div></form>`:
+      '<div class="socialRow"><span>登录后即可发表留言</span><button class="primary" id="joinBoard">登录 / 注册</button></div>'}
+      <div class="socialRow boardTitle"><b>最新留言</b><button id="reloadBoard">刷新</button></div>
+      <div id="boardRows"></div><button id="olderPosts" hidden>加载更多</button>
+    </section>`);
+    const rows=$('boardRows'),more=$('olderPosts'),reload=$('reloadBoard');
+    let cursor=0;
+    async function fetchPosts(append=false){
+      if(reload.disabled)return;
+      reload.disabled=more.disabled=true;reload.textContent='读取中…';
+      $('socialStatus')?.remove();
+      try{
+        const data=await request('board'+(append?'?before='+cursor:''));
+        if(!append)rows.replaceChildren();
+        for(const post of data.posts){
+          cursor=post.id;
+          const box=document.createElement('section');
+          box.className='post';
+          box.innerHTML=`<div class="socialRow"><b>${esc(post.name)}</b><time>${esc(new Date(post.created).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}))}</time>${post.name===member?'<button>删除</button>':''}</div><p></p>`;
+          box.querySelector('p').textContent=post.body;
+          const drop=box.querySelector('button');
+          if(drop)drop.onclick=async()=>{
+            if(!confirm('确定删除这条留言？'))return;
+            drop.disabled=true;
+            try{await request('delete',{id:post.id});await fetchPosts();}
+            catch(e){alertUser(e.message);}finally{drop.disabled=false;}
+          };
+          rows.append(box);
+        }
+        if(!rows.children.length)rows.innerHTML='<p class="boardEmpty">还没有留言，来写第一条吧。</p>';
+        more.hidden=!data.more;
+      }catch(e){if(rows===$('boardRows'))alertUser(e.message+'，可点击刷新');}
+      finally{reload.disabled=more.disabled=false;reload.textContent='刷新';}
+    }
+    more.onclick=()=>fetchPosts(true);reload.onclick=()=>fetchPosts();
+    if($('joinBoard'))$('joinBoard').onclick=()=>showAccount(true);
+    if($('compose')){
+      const field=$('postText'),send=$('sendPost');
+      field.oninput=()=>{$('chars').textContent=field.value.length;};
+      $('compose').onsubmit=async e=>{
+        e.preventDefault();if(!field.value.trim()){alertUser('请输入留言内容');return;}if(send.disabled||reload.disabled)return;
+        send.disabled=field.disabled=true;
+        try{await request('post',{body:field.value});field.value='';field.oninput();await fetchPosts();}
+        catch(e){alertUser(e.message);}finally{send.disabled=field.disabled=false;}
+      };
+    }
+    fetchPosts();
+  }
+  function setupCommunity(){
+    if(!apiRoot){
+      $('board').onclick=()=>dialogFrame('💬 留言板','','<section class="socialBox"><h3>留言板暂未开放</h3><p>开放后，大家可以在这里分享行情、交流配方。登录后即可发表留言。</p></section>');
+      return;
+    }
+    $('account').hidden=false;
+    $('board').onclick=showBoard;$('account').onclick=()=>showAccount();
+    window.addEventListener('message',e=>{
+      if(!dialog.open||e.origin!==apiRoot||e.source!==$('signIn')?.contentWindow||e.data?.type!=='maple-login')return;
+      resetAccount(e.data.token);acceptProfile(e.data);
+      if(returnBoard)showBoard();else showAccount();
+    });
+    window.addEventListener('storage',e=>{
+      if(e.key===sessionKey||e.key===null){
+        if(dialog.open)dialog.close();resetAccount(read(sessionKey,''),false);syncProfile();
+      }
+    });
+    window.addEventListener('focus',()=>{if(!dialog.open)syncProfile();});
+    if(session){resetAccount(session,false);syncProfile();}
+    setInterval(()=>{if(session&&savedOnly&&!document.hidden&&!dialog.open)syncProfile();},60000);
   }
   function dialogFrame(title,head,body){
     const content=$('dialogBody');
@@ -1838,7 +2010,7 @@
     $('requirements').innerHTML=statFields.map((k,i)=>`<label class="condition">${statNames[k]} ≥ <input id="f${i}" type="number" min="0" data-stat="${k}" placeholder="0" aria-label="${k}下限" inputmode="numeric"></label>`).join('')+
       `<div class="condition"><select id="extra" aria-label="其他属性">${extraFields.map(k=>`<option value="${k}">${statNames[k]} ≥</option>`).join('')}</select><input id="extraMin" type="number" aria-label="其他属性下限" min="0" placeholder="0" inputmode="numeric"></div>
       <label class="condition budget">单价 ≤ <input id="maxCost" type="number" aria-label="单价上限" min="0" placeholder="不限" inputmode="numeric"></label>`;
-    restore();load();
+    setupCommunity();restore();load();
   }
   function changeCategory(next){
     category=next;
@@ -1888,7 +2060,7 @@
   $('coverage').onclick=about;$('updates').onclick=changelog;$('cache').onclick=clearCache;
   $('refresh').onclick=()=>load(true);
   $('retryArt').onclick=()=>fillArt(true);
-  $('saveFilter').onclick=()=>{const next=!savedOnly;clearAll();savedOnly=next;go('summary');};
+  $('saveFilter').onclick=()=>{const next=!savedOnly;if(next)syncProfile();clearAll();savedOnly=next;go('summary');};
   const wishes=['🎄 祝你今天逛的第一个洞就有想找的装备！','🎁 愿你背包有空位，卷轴连连成功，枫叶币够花！','🍁 新的一年，祝你打怪出好货，摆摊遇知音！','✨ 双节快乐，愿每次进市场都能碰到好价！'];
   let lastWish=-1;
   $('festive').onclick=()=>{
@@ -1983,6 +2155,7 @@
   dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close();});
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
+    if($('signIn')||$('profile')||$('boardView'))$('dialogBody').replaceChildren();
     chart=null;activeGroup=null;historyView=null;craftList=null;
     if(pendingMarket){
       const next=pendingMarket;pendingMarket=null;

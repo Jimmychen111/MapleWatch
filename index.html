@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1e3a5f">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="description" content="枫叶集市提供 MapleSchool 自由市场 1 线查价、摊位位置、装备对比、掉落图鉴、制作配方与库存走势。">
+  <meta name="community" content="">
   <title>MapleSchool市场查价助手 · 枫叶集市</title>
   <link rel="icon" href="./leaf.png">
-  <link rel="stylesheet" href="./style.css?v=261227craft1">
-  <script defer src="./app.js?v=261227craft1"></script>
+  <link rel="stylesheet" href="./style.css?v=261227tools2">
+  <script defer src="./app.js?v=261227tools2"></script>
 </head>
 <body>
 <header class="mast"><div class="head frame">
@@ -21,7 +22,19 @@
       <button id="festive" aria-label="双节快乐，点击有彩蛋"><span class="tree">🎄</span><span class="wishLabel"><b>双节快乐</b><small>点击有彩蛋哦 ✨</small></span></button>
     </div>
   </div>
-  <div class="bulletin"><span>💛 枫叶集市 · 1 线采集后更新，价格以游戏内为准</span><div><button id="coverage">🧭 采集范围</button><span> · </span><button id="saveFilter" aria-pressed="false">⭐ 我的收藏<span id="savedN"></span></button><span> · </span><button id="refresh">↻ 刷新行情</button><span id="loadState" role="status"></span></div></div>
+  <div class="bulletin" role="group" aria-label="常用功能">
+    <div class="marketTools">
+      <button id="saveFilter" aria-pressed="false"><span aria-hidden="true">★</span> 我的收藏<span id="savedN"></span></button>
+      <button id="refresh"><span aria-hidden="true">↻</span> 刷新行情</button>
+      <button id="coverage" aria-haspopup="dialog">采集范围</button>
+    </div>
+    <span class="marketHint">1 线采集后更新，价格以游戏内为准</span>
+    <div id="social">
+      <button id="board" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-6l-5 4Z"/><path d="M7 10.5h.1m4.9 0h.1m4.9 0h.1"/></svg>去留言板说骚话</button>
+      <button id="account" aria-haspopup="dialog" hidden>登录 / 注册</button>
+    </div>
+    <span id="loadState" role="status"></span>
+  </div>
 </div></header>
 <section class="bar" aria-label="查询工具"><div class="frame">
   <div class="findLine">

@@ -36,8 +36,7 @@ h1{font-size:17px;font-weight:700}
 @keyframes sway{0%,70%,100%{transform:rotate(0)}78%{transform:rotate(-8deg)}92%{transform:rotate(8deg)}}
 .wishLabel{flex-direction:column;align-items:flex-start;line-height:1.25}
 .wishLabel b{font-size:12px}.wishLabel small{font-size:10px;color:#fef3c7cc}
-.bulletin{display:grid;gap:2px;border:1px solid #fbbf244d;margin-top:8px;padding:6px 11px;border-radius:10px;background:#fbbf2424;font-size:12px;line-height:18px;color:#fef3c7}
-.bulletin div{gap:4px;flex-wrap:wrap}.bulletin button{font:inherit;color:#fffbeb}.bulletin button[aria-pressed=true]{color:#fcd34d;font-weight:bold}#loadState{font-size:11px}
+
 .bar{position:sticky;top:0;z-index:7;padding:10px 12px 9px;background:rgba(243,246,251,.94);border-bottom:1px solid #e2e8f0;backdrop-filter:blur(12px)}
 .findLine{gap:8px}#search{position:relative;flex:1;min-width:0}
 #search>span{position:absolute;font-size:16px;top:50%;left:12px;transform:translateY(-50%);pointer-events:none}
@@ -870,3 +869,84 @@ html[data-page=recipes] #main>:not(#recipePage,#notice){display:none!important}
   .bottom button{font-size:10px;gap:2px}
   .bottom button span{font-size:14px}
 }
+
+/* Community */
+#dialog:has(#signIn),#dialog:has(#profile){max-width:min(100%,430px);margin-inline:auto}
+#dialog:has(#boardView){max-width:min(100%,640px);margin-inline:auto}
+#signIn{width:100%;height:370px;border:0}
+.socialBox{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.socialRow{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.socialBox button,.socialLink{font-size:13px;color:#225991;border:1px solid #d6e2ee;background:#f6f9fd;padding:7px 12px;border-radius:9px;flex-shrink:0}
+.socialBox button.primary{background:#225991;color:white;border-color:#225991;font-weight:600}
+.socialBox button:disabled{opacity:.55}
+.socialBox small,.socialBox time,#profile p,.boardEmpty{color:#5b6e83;font-size:13px}
+#profile p{margin:6px 0 16px}
+#profile .socialRow,.boardTitle{border-top:var(--border);margin-top:18px;padding-top:14px}
+#socialStatus{color:#a53721;font-size:13px;background:#fff3ed;padding:8px 12px;border-radius:8px}
+#postText{display:block;width:100%;resize:vertical;min-height:92px;padding:12px;border:1px solid #c9d8e6;border-radius:12px;font:inherit;margin-bottom:8px}
+.post{margin-top:12px;border:var(--border);border-radius:12px;padding:12px}
+.post b{color:#21518c}.post time{margin-left:auto;font-size:12px;flex:none}
+.post button{color:#a13d30;padding:2px 6px;background:#fff}
+.post p{white-space:pre-wrap;margin-top:6px}
+#olderPosts,.boardEmpty{width:100%;text-align:center;margin-top:16px}
+@media(max-width:740px){
+ #signIn{height:390px}.post .socialRow{flex-wrap:wrap;gap:5px}
+}
+
+/* Market shortcuts */
+.bulletin{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:6px 0;border-block:1px solid transparent;line-height:1.25}
+.bulletin div{gap:8px;min-width:0}
+.bulletin button{height:38px;white-space:nowrap;font-size:14px;font-weight:600;border:1px solid #ffffff42;color:#fff;background:#ffffff10;border-radius:10px;padding:0 15px;transition:background .15s,border-color .15s}
+.marketHint{font-size:12px;color:#e2edf5}
+#saveFilter{background:#ffe6aa;border-color:#ffe6aa;color:#543807}
+#saveFilter[aria-pressed=true]{background:#ffca55;border-color:#ffca55;box-shadow:inset 0 0 0 2px #fff5d0}
+#saveFilter span:first-child,#refresh span{font-size:18px;vertical-align:-1px}
+#refresh:disabled{opacity:.7}
+#refresh:disabled span{display:inline-block;animation:marketRefresh 1.2s linear infinite}
+@keyframes marketRefresh{to{transform:rotate(360deg)}}
+#loadState{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#coverage{font-size:13px;font-weight:500;background:none;border-color:transparent;padding:0 8px;color:#e0edf9}
+#board{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#cbf8e8;color:#0c493f;border-color:#cbf8e8}
+#board svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#account{max-width:145px;text-overflow:ellipsis;overflow:hidden}
+#star{width:42px;height:42px;border-radius:12px;background:#fff;border:1px solid #d8e1eb;color:#667b91;font-size:26px}
+#star[aria-pressed=true]{background:#fff6db;border-color:#f6d583;color:#bb7500}
+#dialogHead:has(#star) #close{width:38px;height:38px;margin-top:2px}
+.bulletin button:focus-visible{outline:2px solid white;outline-offset:3px}
+@media(hover:hover){
+ .bulletin button:enabled:hover{border-color:#fff;background:#ffffff2e}
+ #coverage:hover{background:#ffffff1a;color:white}
+ #board:hover{background:#e4fff6}
+ #saveFilter:hover{background:#ffda81}
+ #star:hover{border-color:#e8bc5b}
+}
+@media(max-width:1060px){.marketHint{display:none}}
+@media(min-width:741px) and (max-width:870px){
+ .bulletin button{font-size:13px;padding-inline:10px}
+ #account{max-width:110px}
+}
+@media(max-width:740px){
+ .bulletin{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:0;border:0}
+ .bulletin .marketTools{display:grid;grid-template-columns:1.35fr 1fr .88fr;gap:6px}
+ #social{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:6px}
+ #social:has(#account[hidden]){grid-template-columns:minmax(0,1fr)}
+ .bulletin button,#coverage{height:42px;padding:0 3px;font-size:13px}
+ #coverage{border-color:#ffffff42}
+ #account{max-width:100%;padding-inline:8px}
+ #board{font-size:14px}
+ html:is([data-view=portrait],[data-view=list]) .bulletin{padding:0}
+}
+@media(max-width:374px){
+ .bulletin button,#coverage{font-size:12px}
+ #saveFilter span:first-child,#refresh span{display:none}
+ #board{font-size:13px;gap:4px}
+ #dialogHead:has(#star){gap:5px}
+}
+@media(max-height:500px) and (min-width:600px){
+ .bulletin{display:flex;padding:0;gap:5px}
+ .bulletin .marketTools,#social{display:flex;gap:5px}
+ .bulletin button,#board,#coverage,#account{height:35px;font-size:12px;padding-inline:7px}
+ #account{max-width:84px}
+ .marketHint,#saveFilter span:first-child,#refresh span{display:none}
+}
+@media(prefers-reduced-motion:reduce){#refresh:disabled span{animation:none}}
