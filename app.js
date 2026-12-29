@@ -122,6 +122,7 @@
   function gearText(r){
     const s=r.stats;const a=[];
     if(s['强化等级']>0)a.push('+'+s['强化等级']);
+    else if(r.category==='equip'&&!r.sold&&s['强化等级']==null)a.push('强化未知');
     const values=Object.entries(statNames).filter(([k])=>s[k]!=null).map(([k,n])=>n+(primary.includes(k)&&s[k]>0?'+':'')+s[k]);
     if(values.length)a.push(values.join(' '));
     if(s['可升级次数']!=null)a.push('剩'+s['可升级次数']+'次');
@@ -135,12 +136,12 @@
   function summarize(name,rows,older=[]){
     const active=rows.filter(r=>!r.sold).sort(byPrice),sold=rows.filter(r=>r.sold).sort(byPrice);
     const best=active[0]||sold[0]||older[0],current=active.length?analyze(active):null;
-    const past=market.history.map(h=>({at:h.at,rooms:h.rooms,values:proper(h.prices,name)||null}));
+    const past=market.history.map(h=>({at:h.at,rooms:h.rooms,unread:h.unread,values:proper(h.prices,name)||null}));
     const prev=past.at(-1)?.values?.[0]||null;
     const reference=median(past.map(h=>h.values?.[1]).filter(n=>n>0));
     const unit=current?.[0]??null;
     const change=unit&&prev?(unit-prev)/prev*100:null;
-    const history=[...past,{at:market.meta.at,rooms:market.meta.rooms,values:current}];
+    const history=[...past,{at:market.meta.at,rooms:market.meta.rooms,unread:market.meta.unread,values:current}];
     return {name,active,sold,older,best,current,unit,prev,change,history,reference,
       count:active.length,stock:current?.[3]||0,med:current?.[1],mean:current?.[2],max:active.at(-1)?.unit,
       sellers:unique(active.map(r=>r.seller)).length,soldMedian:median(sold.map(r=>r.unit)),
@@ -187,10 +188,24 @@
     }
     if(changed){write(saveKey,[...guest]);write(heatKey,[...heat]);write(recentKey,recent);}
   }
+  function coverageGaps(record){
+    if(record.unread===undefined)return [];
+    const rows=record.unread;
+    if(!Array.isArray(rows)||!rows.length||rows.length>22||!rows.every((a,i)=>
+      Array.isArray(a)&&a.length===2&&Number.isInteger(a[0])&&a[0]>=1&&a[0]<=22&&record.rooms.includes(a[0])&&
+      (!i||rows[i-1][0]<a[0])&&Number.isInteger(a[1])&&a[1]>0&&a[1]<=10000))throw Error('未读摊位统计有误');
+    return rows;
+  }
+  const gapTotal=r=>(r.unread||[]).reduce((sum,pair)=>sum+pair[1],0);
+  const gapRooms=r=>(r.unread||[]).map(([room,n])=>room+' 洞漏读 '+n+' 摊').join('、');
+  const gapNote=r=>r.unread?'<span class="gapNote">漏读 '+gapTotal(r)+' 摊</span>':'';
   function parseData(raw){
     if(raw?.art!=null&&(typeof raw.art!=='string'||!/^[a-f0-9]{64}$/.test(raw.art)))throw Error('图标版本无效');
     if(raw?.schema!=='maplewatch/1'||raw.channel!==1||raw.columns?.join(' ')!=='name id category subtype room floor seller price size packs stock unit sold stats observed slot'||!raw.listings?.length||!raw.meta?.rooms?.length||!raw.meta.rooms.every(n=>Number.isInteger(n)&&n>=1&&n<=22)||!Array.isArray(raw.history)||!Number.isFinite(raw.meta.at))throw Error('无法识别数据格式');
     if(raw.archive!=null&&(!/^[a-f0-9]{64}$/.test(raw.archive)||!Array.isArray(raw.missing)))throw Error('历史版本无效');
+    coverageGaps(raw.meta);
+    raw.history.forEach(coverageGaps);
+    if(!Number.isSafeInteger(raw.meta.shops)||raw.meta.shops<1)throw Error('摊位数有误');
     const byName=new Map(),info=new Map();
     for(const [k,entry] of Object.entries(raw.book||{})){
       if(!/^[1-9]\d{0,9}$/.test(k)||typeof entry?.name!=='string')continue;
@@ -290,8 +305,12 @@
     };
     const m=raw.meta;
     $('asof').textContent=`更新时间：${date(m.at)} · 覆盖 ${ranges(m.rooms)}洞`;
-    $('asof').title='北京时间 · 1 线 · '+m.shops+' 个摊位';
-    options('room','全部洞口',m.rooms.map(n=>[n,n+'洞']));
+    const missed=gapTotal(m),perRoom=new Map(m.unread||[]);
+    $('asof').title='北京时间 · 1 线 · 已读 '+m.shops+' 摊'+(missed?' · '+gapRooms(m):'');
+    $('readCoverage').hidden=!missed;
+    $('readStatus').textContent=missed?'已读 '+m.shops+' / '+(m.shops+missed)+' 摊 · '+
+      (perRoom.size===1?gapRooms(m):'共漏读 '+missed+' 摊，涉及 '+perRoom.size+' 个洞'):'';
+    options('room','全部洞口',m.rooms.map(n=>[n,n+'洞'+(perRoom.has(n)?' · 漏读 '+perRoom.get(n)+' 摊':'')]));
     options('equipType','全部装备部位',unique(live.filter(r=>r.kind==='equip').map(r=>r.subtype).filter(Boolean)).sort((a,b)=>a.localeCompare(b,'zh-CN')).map(n=>[n,n]));
     paintRecent();render(false);fillArt(forceArt);
   }
@@ -903,15 +922,20 @@
   }
   function about(){
     if(!market)return;
-    const m=market.meta;
-    dialogFrame('🧭 1 线采集范围','',`<section class="explain"><h3>${date(m.start)} 至 ${date(m.at)}（北京时间）</h3>
-      <div class="map">${Array.from({length:22},(_,i)=>`<span class="${m.rooms.includes(i+1)?'visited':''}">${i+1}</span>`).join('')}</div>
-      <p>已进入 ${ranges(m.rooms)} 洞，共 ${m.shops} 个摊位，${exact(live.length)} 条在售，${exact(all.length-live.length)} 条售空。${m.review?'另有 '+m.review+' 条待核对，未公开。':''}</p>
+    const m=market.meta,missed=gapTotal(m),perRoom=new Map(m.unread||[]);
+    dialogFrame('🧭 1 线采集范围','',`<section class="explain"><h3 class="scanTime"><span>${date(m.start)} 至</span> <span>${date(m.at)}（北京时间）</span></h3>
+      <div class="map">${Array.from({length:22},(_,i)=>{
+        const n=i+1,count=perRoom.get(n);
+        return `<span class="${m.rooms.includes(n)?'visited':''}${count?' withGaps':''}" title="${n} 洞${count?'漏读 '+count+' 摊':m.rooms.includes(n)?'已读完':'未进入'}">${n}</span>`;
+      }).join('')}</div>
+      ${missed?`<section class="coverageDetail"><b>已读 ${m.shops} / ${m.shops+missed} 摊，漏读 ${missed} 摊</b>
+        <div>${gapRooms(m)}</div>价格和库存只统计已读挂单，漏读的摊位不计入售空。</section>`:''}
+      <p>已进入 ${ranges(m.rooms)} 洞，已读 ${m.shops} 个摊位，${exact(live.length)} 条在售，${exact(all.length-live.length)} 条售空。${m.review?'另有 '+m.review+' 条待核对，未公开。':''}</p>
       <p>${m.skipped.length?'灰色洞号本轮未进入，无法判断有无商品。':'本轮已进入全部洞口。'}</p>
       <h3>如何对比价格</h3><p>所有价格以冒险币为单位。每组标价除以每组件数得到单价，统计中每条挂单权重相同。物品名称相同的装备可能有不同的属性。售空记录不参与在售行情统计。</p>
       <p>涨跌榜比较近两轮最低单价。两轮覆盖的洞口不同时，最低价也可能变化。售空只说明采集时已无库存，挂价无法证明实际成交价。</p>
       <h3>历史售价与历史成交参考</h3>
-      <p>保留最近 48 轮完整采集，包括当前轮。每轮每格在售标价各算一条，持续在售的商品在每轮都会记录。均价按单价取算术平均，不按库存加权。图表按采集轮次排列，明细显示摊位的实际采集时间，均为北京时间。</p>
+      <p>保留最近 48 轮行情，包括当前轮。有漏读的轮次会标明数量。每轮每格在售标价各算一条，持续在售的商品在每轮都会记录。均价按单价取算术平均，不按库存加权。图表按采集轮次排列，明细显示摊位的实际采集时间，均为北京时间。</p>
       <p>成交参考只收录明确标记“售空”的格子，按首次观察的轮次计入。按摊主、洞层、物品、组价和组量匹配，优先同格，移位后按相同条件逐条合并。上轮同格在售、本轮售空时可筛选“在售转售空”。缺少摊主的记录仅展示，无法可靠去重。遗漏、下架和跳洞均不算售空。同价重挂可能被合并。</p>
       <p>首次看到售空的时间不代表实际交易时间，售空标价也无法确认实付金额或成交件数。图表空白表示当轮无相应样本。</p>
       <h3>精选捡漏怎么算</h3><p>每位摊主只取最低单价。剔除低于本轮中位价四分之一或高于四倍的极端挂价。低于参考价十分之一的商品不进捡漏榜，仍可在普通行情和涨跌榜中查看。</p>
@@ -919,10 +943,10 @@
       <p>白板武器只比较同编号、未强化且卷数完整的装备。法杖按相同魔攻比，其他武器按相同攻击力比。至少需要三位摊主，最低价比其余摊主的中位价便宜至少 20% 才入选。请查看各件装备的其他属性再决定。</p>
       <h3>图标与属性</h3><p>图标和说明来自本地道具库。同名且无法区分编号的商品使用同名参考图。强化等级来自装备名称旁的加号数字，白板区间和属性评价为估算，实际以游戏内为准。</p>
       <p>搜索记录和收藏仅保存在当前浏览器。热搜按本机浏览次数排列，热门物品按本轮在售商人数补充。</p>
-      <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞</p>`).join('')}</section>`);
+      <h3>近期采集记录</h3>${[...market.history,m].reverse().map(h=>`<p>${date(h.at)}　${ranges(h.rooms)} 洞 ${gapNote(h)}</p>`).join('')}</section>`);
   }
   function changelog(){
-    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>在线用户</h3><p>点击页头的在线人数，可查看公开 ID、昵称与本次在线时长。同一账号多端登录只计一次。</p><h3>独立配方页</h3><p>点导航栏的“配方”查看全部可制作的物品。选择“只搜材料”可反查用途。按职业、制作方式筛选，点开成品核对材料、用量和报价。</p><h3>冒险助手 · 道具资料</h3><p>新增飞镖、子弹、箭矢弩矢等八类道具。可查询制作地点、材料用量和本轮报价，点击材料名查看用途，点击查价查看摊位。</p><p>在搜索框旁点“道具”查看冒险助手资料。点开商品能查看制作要求和材料用途。宝石合成按道具包中的权重显示随机产出概率。</p><h3>2026 年 12 月 26 日 · 历史查价</h3>
+    dialogFrame('📝 枫叶集市更新日志','',`<section class="explain"><h3>漏读摊位提示</h3><p>本轮有摊位未能读取时，页头显示已读和漏读数量。点击提示查看洞号。物品历史走势也会标出漏读的轮次。</p><h3>在线用户</h3><p>点击页头的在线人数，可查看公开 ID、昵称与本次在线时长。同一账号多端登录只计一次。</p><h3>独立配方页</h3><p>点导航栏的“配方”查看全部可制作的物品。选择“只搜材料”可反查用途。按职业、制作方式筛选，点开成品核对材料、用量和报价。</p><h3>冒险助手 · 道具资料</h3><p>新增飞镖、子弹、箭矢弩矢等八类道具。可查询制作地点、材料用量和本轮报价，点击材料名查看用途，点击查价查看摊位。</p><p>在搜索框旁点“道具”查看冒险助手资料。点开商品能查看制作要求和材料用途。宝石合成按道具包中的权重显示随机产出概率。</p><h3>2026 年 12 月 26 日 · 历史查价</h3>
       <p>点击物品切换历史售价和历史成交参考。可按时间、摊主和装备属性筛选，展开明细核对组价、单价与位置。本轮没在售的商品也能搜到历史。成交参考按售空标价去重，无法确认实际成交金额。</p>
       <h3>横屏与竖屏排版</h3>
       <p>筛选栏可切换卡片、单列和竖屏适应。自动模式根据窗口方向和宽度调整。用单列逐行比价，用竖屏查看紧凑的双列或单列。点击“热搜与精选捡漏”可展开推荐。浏览器会记住排版选择。</p>
@@ -1895,7 +1919,7 @@
     chart={points,sold,enabled,index};
     const names=seriesNames.slice(0,full?5:4);
     if(sold)names[3]='参考条数';
-    const coverage=unique(points.map(h=>String(h.rooms))).length>1;
+    const coverage=unique(points.map(h=>String(h.rooms)+'/'+JSON.stringify(h.unread||[]))).length>1;
     const columns=full?[0,1,2,5,3]:[0,1,2,3];
     return `<div class="chartTop"><h3>${sold?'售空标价走势':'售价与库存走势'}</h3>
       <div class="legend">${names.map((name,i)=>btn('series',i,'<i></i>'+name,enabled[i])).join('')}</div></div>
@@ -1903,7 +1927,7 @@
       <div id="plot" role="slider" tabindex="0" aria-label="选择采集轮次" aria-valuemin="1" aria-valuemax="${points.length}"></div>
       <details class="history"><summary>${points.length} 轮采集记录和洞号${coverage?' · 覆盖范围有变化':''}</summary>
       <div class="wide"><table><thead><tr><th>轮次结束 / 洞号</th><th>最低</th><th>中位</th><th>均价</th>${full?'<th>最高</th>':''}<th>${sold?'参考条数':'库存'}</th>${!sold?'<th>挂单数</th>':''}</tr></thead><tbody>
-      ${points.slice().reverse().map(p=>`<tr><td>${date(p.at)}<small>${esc(ranges(p.rooms))} 洞</small></td>${columns.map(i=>`<td>${exact(p.values?.[i])}</td>`).join('')}${!sold?'<td>'+exact(p.values?.[4])+'</td>':''}</tr>`).join('')}</tbody></table></div></details>`;
+      ${points.slice().reverse().map(p=>`<tr><td>${date(p.at)}<small>${esc(ranges(p.rooms))} 洞 ${gapNote(p)}</small></td>${columns.map(i=>`<td>${exact(p.values?.[i])}</td>`).join('')}${!sold?'<td>'+exact(p.values?.[4])+'</td>':''}</tr>`).join('')}</tbody></table></div></details>`;
   }
   function renderHistory(view,focus=''){
     const box=$('historyPanel');if(!box||!dialog.open||view!==historyView)return;
@@ -1963,7 +1987,8 @@
     const blank=sold?'该轮未见新的售空参考':'该轮未见在售记录';
     const n=v?(sold?`参考 <b>${exact(v[3])}</b> 条`:`${v[4]?'挂单 <b>'+exact(v[4])+'</b> 条 · ':''}库存 <b>${exact(v[3])}</b> 件`):'';
     $('reading').innerHTML=`<span>🕒 <b>${label}</b></span>`+(v?`<span>最低 <b>${exact(v[0])}</b></span><span>中位 <b>${exact(v[1])}</b></span><span>均价 <b>${exact(v[2])}</b></span>${v[5]!=null?'<span>最高 <b>'+exact(v[5])+'</b></span>':''}<span>${n}</span>`:'<span>'+blank+'</span>');
-    $('plot').setAttribute('aria-valuenow',i+1);$('plot').setAttribute('aria-valuetext',label+' '+(v?'最低价 '+exact(v[0]):blank));
+    if(p.unread)$('reading').insertAdjacentHTML('beforeend',gapNote(p));
+    $('plot').setAttribute('aria-valuenow',i+1);$('plot').setAttribute('aria-valuetext',label+' '+(v?'最低价 '+exact(v[0]):blank)+(p.unread?' · '+gapRooms(p):''));
     const cursor=$('cursor');cursor.setAttribute('x1',x(i));cursor.setAttribute('x2',x(i));
     els('[data-point]',$('plot')).forEach(node=>{node.setAttribute('r',Number(node.dataset.point)===i?4.6:3.6);});
   }
@@ -2172,7 +2197,7 @@
   $('showSpotlight').onclick=()=>{
     highlightsOpen=$('spotlight').hidden;showHighlights();
   };
-  $('coverage').onclick=about;$('updates').onclick=changelog;$('cache').onclick=clearCache;
+  $('coverage').onclick=$('readCoverage').onclick=about;$('updates').onclick=changelog;$('cache').onclick=clearCache;
   $('refresh').onclick=()=>load(true);
   $('retryArt').onclick=()=>fillArt(true);
   $('saveFilter').onclick=()=>{const next=!savedOnly;if(next)syncProfile();clearAll();savedOnly=next;go('summary');};

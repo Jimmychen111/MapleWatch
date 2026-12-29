@@ -997,3 +997,25 @@ html[data-page=recipes] #main>:not(#recipePage,#notice){display:none!important}
  #online::after{display:none}
  #onlineTable th{font-size:11px}
 }
+
+/* The status belongs to the snapshot and stays visible with cached prices. */
+#readCoverage{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:6px;padding:6px 11px;min-height:34px;text-align:left;line-height:1.45;
+  background:#fff3d9;color:#81400a;border:1px solid #f7d395;border-radius:8px;font-size:13px}
+#readStatus{font-weight:700;white-space:normal}
+.moreCoverage{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.moreCoverage b{font-size:20px;line-height:1}
+#readCoverage:hover{background:#ffe9bd}
+.map .withGaps,.gapNote,.coverageDetail{color:#92400e;background:#fff1d6}
+.map .withGaps{box-shadow:inset 0 0 0 1px #e6983a}
+.gapNote{display:inline-block;white-space:nowrap;padding:1px 6px;border-radius:5px;font-size:11px;font-weight:600}
+.coverageDetail{font-size:13px;line-height:1.65;padding:10px 12px;border-radius:9px;margin:0 0 12px}
+.coverageDetail b{font-size:14px}
+.coverageDetail div{margin:2px 0;font-weight:600}
+@media(max-width:560px){
+ #readCoverage{padding:6px 8px;margin-top:8px;font-size:12px}
+ .moreCoverage{gap:3px}
+}
+@media(max-width:366px){.moreCoverage{font-size:0;gap:0}}
+.scanTime span{display:inline-block;white-space:nowrap}
+@media(max-width:480px){.scanTime span{display:block}.explain .scanTime{font-size:13px}}
